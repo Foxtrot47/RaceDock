@@ -9,4 +9,10 @@
     <InternalsVisibleTo Include="RaceDock.Tests" />
     <InternalsVisibleTo Include="RaceDock.Recorder" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The alias catalog for manufacturer logos, embedded from the Windows app's copy so there is only one.
+         Artwork ships with each front end; Core only resolves the asset file name. -->
+    <EmbeddedResource Include="../RaceDock/Assets/ManufacturerLogos/manifest.json"
+                      LogicalName="RaceDock.Core.ManufacturerLogos.manifest.json" />
+  </ItemGroup>
 </Project>
