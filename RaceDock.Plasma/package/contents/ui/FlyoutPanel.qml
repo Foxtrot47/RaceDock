@@ -5,6 +5,11 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import org.kde.kirigami as Kirigami
+import org.kde.ksvg as KSvg
+// PlasmaCore must be imported for KSvg to pick up the active Plasma theme.
+// qmllint disable unused-imports
+import org.kde.plasma.core as PlasmaCore
+// qmllint enable unused-imports
 import org.kde.plasma.components as PlasmaComponents3
 
 /// The same flyout body is used inside Plasma's anchored applet popup and the pinned top-level window.
@@ -22,17 +27,22 @@ Item {
 
     readonly property int tableHeaderHeight: 24
     readonly property real rowHeight: 50
+    readonly property real frameHorizontalMargins: pinned
+        ? plasmaFrame.margins.left + plasmaFrame.margins.right : 0
+    readonly property real frameVerticalMargins: pinned
+        ? plasmaFrame.margins.top + plasmaFrame.margins.bottom : 0
     readonly property real classificationWidth: 48 + (state.driverColumnWidth || 180)
         + (state.columns || []).reduce((sum, column) => sum + (column.visible ? column.width : 0), 0)
 
-    implicitWidth: Math.max(430, state.width || 460, classificationWidth)
-    // The schedule sizes itself: 1 px frame + 58 px header + 6 px gap + list + 12 px bottom + 1 px.
+    implicitWidth: Math.max(430, state.width || 460, classificationWidth) + frameHorizontalMargins
+    // The schedule sizes itself independently of the classification rows.
     // Core's height is tuned for the classification rows, which the schedule does not have.
     implicitHeight: state.mode === "schedule"
-        ? Math.max(230, 78 + scheduleView.implicitHeight)
+        ? Math.max(230, 69 + scheduleView.implicitHeight) + frameVerticalMargins
         // Account for the QML frame/header and the larger live rows while preserving the WinUI
         // limit of twelve visible rows before scrolling.
-        : Math.max(230, (state.height || 420) - 17 + Math.min(12, (state.rows || []).length) * 8)
+        : Math.max(230, (state.height || 420) - 7 + Math.min(12, (state.rows || []).length) * 8)
+            + frameVerticalMargins
 
     focus: true
     Keys.onEscapePressed: function (event) {
@@ -40,26 +50,27 @@ Item {
         event.accepted = true;
     }
 
-    Rectangle {
+    // The anchored popup already has Plasma's Breeze surface. Only the detached pinned window
+    // needs its own background; using the same SVG frame keeps the two hosts visually consistent.
+    KSvg.FrameSvgItem {
+        id: plasmaFrame
         anchors.fill: parent
-        radius: 10
-        color: Kirigami.Theme.backgroundColor
-        border.width: 1
-        // A tint of the text colour instead of a white wash: the Windows flyout has a real
-        // outline, and white at 12% vanishes on a light Plasma theme.
-        border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
-            Kirigami.Theme.textColor.b, 0.18)
+        imagePath: "widgets/background"
+        visible: panel.pinned
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 1
+        anchors.leftMargin: panel.pinned ? plasmaFrame.margins.left : 1
+        anchors.rightMargin: panel.pinned ? plasmaFrame.margins.right : 1
+        anchors.topMargin: panel.pinned ? plasmaFrame.margins.top : 1
+        anchors.bottomMargin: panel.pinned ? plasmaFrame.margins.bottom : 1
         spacing: 0
 
         Item {
             id: header
             Layout.fillWidth: true
-            Layout.preferredHeight: panel.state.mode === "live" ? 39 : 58
+            Layout.preferredHeight: 49
 
             // Event name with the session info directly under it, in the same column. The name
             // scrolls when it is wider than the available width.

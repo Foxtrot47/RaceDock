@@ -157,7 +157,7 @@ MouseArea {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 2
+            spacing: 0
 
             Repeater {
                 model: Math.max(1, widget.display.competitorCount || 5)
@@ -192,7 +192,7 @@ MouseArea {
 
                     RowLayout {
                         anchors.fill: parent
-                        spacing: 4
+                        spacing: cell.logoVisible ? 6 : 4
                         visible: !widget.singleRow
 
                         Image {

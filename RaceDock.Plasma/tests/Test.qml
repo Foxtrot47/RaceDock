@@ -120,7 +120,7 @@ TestCase {
         };
 
         compare(flyout.implicitWidth, 703);
-        compare(flyout.implicitHeight, 668);
+        compare(flyout.implicitHeight, 678);
         compare(flyout.rowHeight, 50);
 
         client.flyoutState = originalState;
