@@ -78,7 +78,7 @@ to also install a systemd user unit, or `--no-applet` for the sidecar only.
   behaviour, animations, the stale-data timeout, and restoring defaults. Each championship has its own
   page with the live-timing power switch, competitor counts, manufacturer logos, widget/flyout
   options, position colours, sector mode, and column order and visibility. **Testing** starts the demo
-  scenario, returns to live timing, replays an archive, and refreshes the calendar. Changes are sent
+  scenario, returns to live timing, replays a feed dump, and refreshes the calendar. Changes are sent
   to the running service immediately.
 - Settings and logs live in `~/.local/share/RaceDock` (`Logs/app.ndjson`, one JSON object per line). The
   sidecar starts on demand through D-Bus, so there is nothing to launch by hand.
@@ -96,7 +96,7 @@ racedock-service --dump-feed ~/RaceDock/dumps  # record every live feed payload 
 ```
 
 `--dump-feed` writes one `<feed>.ndjson` per source into a timestamped folder, and
-`--archive` replays any of those files (or a `.zip` timing archive) through the same presentation path
+`--archive` replays any of those files through the same presentation path
 the applet polls.
 
 The Windows app is unaffected: `RaceDock.Core` stays toolkit-neutral and has no Linux-only
