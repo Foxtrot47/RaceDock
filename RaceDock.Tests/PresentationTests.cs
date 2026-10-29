@@ -228,8 +228,15 @@ internal static class PresentationTests
             Standing(1, "NOR") with { Team = "Scuderia Ferrari HP", Manufacturer = null },
             Standing(2, "PIA") with { Team = "McLaren", Manufacturer = "Mercedes" });
         var rows = Flyout(snapshot, Settings()).Rows;
+        var competitors = RaceDockPresentationBuilder.BuildWidget(
+            snapshot, Settings(), [], null, Now, Utc, testMode: false).Competitors;
+
         Equal("ferrari.svg", rows[0].ManufacturerLogo);
+        True(rows[0].ManufacturerLogoPreserveColors);
         Equal("mercedes.svg", rows[1].ManufacturerLogo);
+        Equal("#6c6c6d", rows[1].ManufacturerLogoColor);
+        True(competitors[0].ManufacturerLogoPreserveColors);
+        Equal("#6c6c6d", competitors[1].ManufacturerLogoColor);
     }
 
     public static void AlertAndFlagMapping()

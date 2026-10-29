@@ -53,6 +53,8 @@ public sealed record RaceDockCompetitor
     public string Team { get; init; } = "";
     /// <summary>Logo asset file name resolved from the manufacturer, when a logo exists.</summary>
     public string? ManufacturerLogo { get; init; }
+    public string ManufacturerLogoColor { get; init; } = "#FFFFFF";
+    public bool ManufacturerLogoPreserveColors { get; init; }
     public string? Gap { get; init; }
     public string? Interval { get; init; }
     public string? Status { get; init; }
@@ -146,6 +148,8 @@ public sealed record RaceDockRow
     public string Team { get; init; } = "";
     /// <summary>Logo asset file name resolved from the manufacturer, when a logo exists.</summary>
     public string? ManufacturerLogo { get; init; }
+    public string ManufacturerLogoColor { get; init; } = "#FFFFFF";
+    public bool ManufacturerLogoPreserveColors { get; init; }
     public string? Gap { get; init; }
     public string? Interval { get; init; }
     public string? LapTime { get; init; }

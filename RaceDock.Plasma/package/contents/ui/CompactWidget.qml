@@ -195,17 +195,14 @@ MouseArea {
                         spacing: cell.logoVisible ? 6 : 4
                         visible: !widget.singleRow
 
-                        Image {
+                        ManufacturerLogo {
                             Layout.preferredWidth: 26
                             Layout.preferredHeight: 26
                             visible: cell.logoVisible
-                            source: cell.logoVisible ? "logos/" + cell.competitor.manufacturerLogo : ""
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                            smooth: true
-                            mipmap: true
-                            sourceSize: Qt.size(Math.ceil(26 * Screen.devicePixelRatio),
-                                Math.ceil(26 * Screen.devicePixelRatio))
+                            asset: cell.logoVisible ? cell.competitor.manufacturerLogo : ""
+                            accent: cell.logoVisible ? cell.competitor.manufacturerLogoColor : "#FFFFFF"
+                            preserveColors: cell.logoVisible
+                                && cell.competitor.manufacturerLogoPreserveColors === true
                         }
 
                         Rectangle {

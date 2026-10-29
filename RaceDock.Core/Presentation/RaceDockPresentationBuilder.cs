@@ -236,6 +236,8 @@ public static class RaceDockPresentationBuilder
             : standing.LastLapTime ?? standing.ResultTime;
         var visible = columns.Where(column => column.Visible).Select(column => column.Key).ToHashSet(StringComparer.Ordinal);
 
+        var logo = ManufacturerLogos.Resolve(standing.Manufacturer ?? standing.Team);
+
         return new RaceDockRow
         {
             Position = standing.Position,
@@ -243,7 +245,9 @@ public static class RaceDockPresentationBuilder
             Code = standing.Code,
             Name = ChampionshipDisplay.FlyoutDriverName(snapshot.Championship, standing),
             Team = standing.Team,
-            ManufacturerLogo = ManufacturerLogos.ResolveAsset(standing.Manufacturer ?? standing.Team),
+            ManufacturerLogo = logo?.Asset,
+            ManufacturerLogoColor = logo?.Color ?? "#FFFFFF",
+            ManufacturerLogoPreserveColors = logo?.PreserveColors ?? false,
             Gap = visible.Contains("gap") ? (standing.Position == 1 ? "LEADER" : standing.GapToLeader ?? "—") : null,
             Interval = visible.Contains("interval") ? (standing.Position == 1 ? "LEADER" : standing.IntervalToPositionAhead ?? "—") : null,
             LapTime = visible.Contains("lapTime") ? lapTime ?? "—" : null,
@@ -392,6 +396,7 @@ public static class RaceDockPresentationBuilder
             .Select(standing =>
             {
                 var (start, end) = PositionColorsFor(standing.Position, true);
+                var logo = ManufacturerLogos.Resolve(standing.Manufacturer ?? standing.Team);
                 return new RaceDockCompetitor
                 {
                     Position = standing.Position,
@@ -404,7 +409,9 @@ public static class RaceDockPresentationBuilder
                     Status = BuildStatus(standing).Text,
                     Category = standing.Category,
                     Manufacturer = standing.Manufacturer,
-                    ManufacturerLogo = ManufacturerLogos.ResolveAsset(standing.Manufacturer ?? standing.Team),
+                    ManufacturerLogo = logo?.Asset,
+                    ManufacturerLogoColor = logo?.Color ?? "#FFFFFF",
+                    ManufacturerLogoPreserveColors = logo?.PreserveColors ?? false,
                     PositionColorStart = start,
                     PositionColorEnd = end,
                     IsLeader = standing.Position == 1,

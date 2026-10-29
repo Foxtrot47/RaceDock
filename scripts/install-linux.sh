@@ -55,6 +55,24 @@ dotnet publish "$repo_root/RaceDock.Linux/RaceDock.Linux.csproj" \
 
 echo "Installing to $install_root…"
 mkdir -p "$install_root" "$bin_home"
+# D-Bus activation leaves an existing service process running across package upgrades. Stop only
+# the installed sidecar before replacing its executable so the next D-Bus request starts the new
+# build and exposes the updated presentation JSON contract.
+for process in /proc/[0-9]*; do
+    [ -d "$process" ] || continue
+    pid="${process##*/}"
+    executable="$(readlink -f "$process/exe" 2>/dev/null || true)"
+    command_line="$(tr '\0' ' ' < "$process/cmdline" 2>/dev/null || true)"
+    if [ "$executable" = "$install_root/racedock-service" ] \
+        || [[ "$command_line" == *"$install_root/racedock-service.dll"* ]]; then
+        echo "Stopping the running RaceDock sidecar (pid $pid) for the update…"
+        kill -TERM "$pid" 2>/dev/null || true
+        for _ in {1..50}; do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+        done
+    fi
+done
 # Replace only the published files so a stale DLL from an older build cannot linger.
 find "$install_root" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 cp -a "$publish_dir/." "$install_root/"

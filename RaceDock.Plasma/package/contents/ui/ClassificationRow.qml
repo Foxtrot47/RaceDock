@@ -89,23 +89,21 @@ Item {
                 anchors.rightMargin: 6
                 spacing: 4
 
-                Image {
+                ManufacturerLogo {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: rowItem.logoVisible
-                    source: rowItem.logoVisible ? "logos/" + rowItem.row.manufacturerLogo : ""
+                    // A row without artwork keeps the slot, so names stay in one column.
+                    visible: rowItem.showManufacturerLogos
                     width: 18
                     height: 18
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                    smooth: true
-                    mipmap: true
-                    sourceSize: Qt.size(Math.ceil(18 * Screen.devicePixelRatio),
-                        Math.ceil(18 * Screen.devicePixelRatio))
+                    asset: rowItem.logoVisible ? rowItem.row.manufacturerLogo : ""
+                    accent: rowItem.logoVisible ? rowItem.row.manufacturerLogoColor : "#FFFFFF"
+                    preserveColors: rowItem.logoVisible
+                        && rowItem.row.manufacturerLogoPreserveColors === true
                 }
 
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - (rowItem.logoVisible ? 22 : 0)
+                    width: parent.width - (rowItem.showManufacturerLogos ? 22 : 0)
                     spacing: 0
 
                     RaceDockText {

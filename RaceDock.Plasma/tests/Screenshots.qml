@@ -204,6 +204,7 @@ TestCase {
         tryVerify(function() { return client.settingsLoaded; }, 4000);
         const edited = JSON.parse(JSON.stringify(client.settings));
         const formula1 = edited.championshipDisplay.formula1;
+        formula1.flyoutUseManufacturerLogos = true;
         formula1.flyoutShowSectorTimes = true;
         formula1.flyoutShowGaps = true;
         let applied = null;

@@ -212,6 +212,8 @@ internal static class FeedDumpReplayTests
             var entries = new List<FeedDumpEntry>
             {
                 Raw(DateTimeOffset.Parse(frames[0]!["timestamp"]!.GetValue<string>()), new JsonArray(discovery.DeepClone())),
+                Raw(DateTimeOffset.Parse(frames[0]!["timestamp"]!.GetValue<string>()).AddMilliseconds(-1),
+                    WithoutClassification(frames[0]!["bootstrap"]!)),
                 Raw(DateTimeOffset.Parse(frames[0]!["timestamp"]!.GetValue<string>()), frames[0]!["bootstrap"]!),
                 Raw(DateTimeOffset.Parse(frames[1]!["timestamp"]!.GetValue<string>()), frames[1]!["bootstrap"]!)
             };
@@ -222,8 +224,12 @@ internal static class FeedDumpReplayTests
             try
             {
                 source.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
-                Check(source.IsPaused && source.FrameCount == 2 && source.FrameIndex == 1, "WEC must start paused on its first frame");
-                var first = snapshots.Single();
+                Check(source.IsPaused && source.FrameCount == 3 && source.FrameIndex == 1,
+                    "WEC must retain the complete capture and start paused on its first frame");
+                Check(snapshots.Single().Competitors.Count == 0, "WEC replay must preserve its initial empty bootstrap");
+                source.Step();
+                var first = snapshots[^1];
+                Check(first.Competitors.Count > 0, "WEC replay must advance to its first classified frame");
                 Check(first.Championship == Championship.WorldEnduranceChampionship && first.Meeting.Contains("Barcelona"),
                     "WEC discovery must survive replay");
                 Check(first.Lifecycle == SessionLifecycle.Live, "Recorded WEC flags must determine lifecycle");
@@ -237,8 +243,8 @@ internal static class FeedDumpReplayTests
                 Check(snapshots[^1].Competitors.Select(value => value.VirtualEnergyPercent).SequenceEqual([15d, 83d]),
                     "Energy changes must survive replay");
                 source.Restart();
-                Check(source.IsPaused && !source.IsCompleted && snapshots[^1].Lifecycle == SessionLifecycle.Live,
-                    "Restart must reset playback paused");
+                Check(source.IsPaused && !source.IsCompleted && source.FrameIndex == 1
+                    && snapshots[^1].Competitors.Count == 0, "Restart must reset to the first recorded frame paused");
             }
             finally { source.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
             Write(path, [entries[2]]);
@@ -293,10 +299,10 @@ internal static class FeedDumpReplayTests
     {
         var source = FeedDumpReplayLoader.CreateAsync(path, new TestClock()).GetAwaiter().GetResult();
         TimingSnapshot? latest = null;
+        var seenFullCourseYellow = false;
         var seenEnergy = false;
         var seenTyres = false;
         var seenSectors = false;
-        var seenFullCourseYellow = false;
         source.SnapshotReceived += snapshot =>
         {
             latest = snapshot;
@@ -357,6 +363,14 @@ internal static class FeedDumpReplayTests
 
     private static string TemporaryPath() => Path.Combine(Path.GetTempPath(), $"RaceDock-Gtwc-{Guid.NewGuid():N}.ndjson");
     private static FeedDumpEntry Raw(DateTimeOffset timestamp, JsonNode payload) => new(timestamp, payload.ToJsonString());
+    private static JsonObject WithoutClassification(JsonNode payload)
+    {
+        var bootstrap = payload.DeepClone().AsObject();
+        bootstrap.Remove("ranks");
+        bootstrap.Remove("bestLaps");
+        bootstrap.Remove("laps");
+        return bootstrap;
+    }
     private static FeedDumpEntry Entry(DateTimeOffset timestamp, JsonObject full) => new(timestamp,
         new JsonObject { ["content"] = new JsonObject { ["full"] = full.DeepClone() } }.ToJsonString());
     private static void Write(string path, IEnumerable<FeedDumpEntry> entries) =>

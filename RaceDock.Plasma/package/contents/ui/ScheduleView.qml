@@ -104,6 +104,7 @@ ColumnLayout {
                 ChampionshipMark {
                     Layout.preferredWidth: 72
                     Layout.preferredHeight: 34
+                    Layout.alignment: Qt.AlignVCenter
                     championship: featuredCard.session ? featuredCard.session.championship : ""
                     shortName: featuredCard.session ? featuredCard.session.logoText : ""
                     accent: featuredCard.session ? featuredCard.session.accent : "#7E8798"
@@ -231,8 +232,7 @@ ColumnLayout {
             ChampionshipMark {
                 Layout.preferredWidth: 54
                 Layout.preferredHeight: 27
-                Layout.alignment: Qt.AlignTop
-                Layout.topMargin: 2
+                Layout.alignment: Qt.AlignVCenter
                 championship: laterRow.session ? laterRow.session.championship : ""
                 shortName: laterRow.session ? laterRow.session.logoText : ""
                 accent: laterRow.session ? laterRow.session.accent : "#7E8798"
