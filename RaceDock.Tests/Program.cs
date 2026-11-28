@@ -1,4 +1,6 @@
 ﻿// SPDX-License-Identifier: GPL-3.0-or-later
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using RaceDock.Core;
 
@@ -84,6 +86,7 @@ var tests = new (string Name, Action Run)[]
     ("the schedule service retries after a failed load instead of caching it for hours", ScheduleServiceRetriesAfterFailure),
     ("event schedules preserve next-session queries and isolate caches", EventScheduleAggregation),
     ("changelog entries drive release notes and update checks", ReleaseNotesAndUpdateCheck),
+    ("GitHub release parsing and in-app update staging verify checksums and paths", InAppUpdatePackageDownloadAndVerification),
     ("the idle widget names the next session and when it starts", NextSessionPresentation),
     ("Run values resolve the executable with or without the startup flag", RunValueExecutablePaths),
     ("GTWC schedule names match live timing", GtwcMeetingNames),
@@ -2806,6 +2809,124 @@ static void ReleaseNotesAndUpdateCheck()
     False(UpdateCheck.IsNewer("nightly", "1.0.2"));
     False(UpdateCheck.IsNewer("v1.0.3", "unknown"));
     False(UpdateCheck.IsNewer(null, "1.0.2"));
+}
+
+static void InAppUpdatePackageDownloadAndVerification()
+{
+    var releaseJson = JsonNode.Parse("""
+        {
+          "tag_name": "v1.6.1",
+          "html_url": "https://github.com/Foxtrot47/RaceDock/releases/tag/v1.6.1",
+          "assets": [
+            {
+              "name": "RaceDock-v1.6.1-win-x64.zip",
+              "browser_download_url": "https://github.com/Foxtrot47/RaceDock/releases/download/v1.6.1/RaceDock-v1.6.1-win-x64.zip",
+              "size": 123456
+            },
+            {
+              "name": "RaceDock-v1.6.1-win-x64.zip.sha256",
+              "browser_download_url": "https://github.com/Foxtrot47/RaceDock/releases/download/v1.6.1/RaceDock-v1.6.1-win-x64.zip.sha256",
+              "size": 96
+            }
+          ]
+        }
+        """)!.AsObject();
+    var parsed = GitHubReleaseClient.ParseRelease(releaseJson, "1.6.0")!;
+    Equal("1.6.1", parsed.Version);
+    Equal("https://github.com/Foxtrot47/RaceDock/releases/download/v1.6.1/RaceDock-v1.6.1-win-x64.zip", parsed.PackageUrl);
+    Equal(123456L, parsed.PackageSize);
+    Equal("https://github.com/Foxtrot47/RaceDock/releases/download/v1.6.1/RaceDock-v1.6.1-win-x64.zip.sha256", parsed.ChecksumUrl);
+    Equal(null, GitHubReleaseClient.ParseRelease(releaseJson, "1.6.1"));
+
+    // Non-HTTPS download URLs are rejected.
+    var insecureJson = (JsonObject)releaseJson.DeepClone();
+    insecureJson["assets"]![0]!["browser_download_url"] = "http://example.test/RaceDock.zip";
+    Equal(null, GitHubReleaseClient.ParseRelease(insecureJson, "1.6.0")!.PackageUrl);
+
+    var tempRoot = Path.Combine(Path.GetTempPath(), $"racedock-update-test-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(tempRoot);
+    try
+    {
+        var staleDir = Path.Combine(tempRoot, "v1.5.0");
+        Directory.CreateDirectory(staleDir);
+        File.WriteAllText(Path.Combine(staleDir, "old.txt"), "stale");
+
+        var zipBytes = CreateZipBytes(("RaceDock.exe", "new-binary-bytes"u8.ToArray()));
+        var sha256Hex = Convert.ToHexString(SHA256.HashData(zipBytes)).ToLowerInvariant();
+        Equal(sha256Hex, UpdateInstaller.ParseSha256($"{sha256Hex.ToUpperInvariant()}  RaceDock-v1.6.1-win-x64.zip\n"));
+        Equal(null, UpdateInstaller.ParseSha256("not-a-sha256"));
+
+        using var handler = new BinaryRouteHandler(new Dictionary<string, byte[]>
+        {
+            [parsed.PackageUrl!] = zipBytes,
+            [parsed.ChecksumUrl!] = System.Text.Encoding.UTF8.GetBytes($"{sha256Hex}  RaceDock-v1.6.1-win-x64.zip\n")
+        });
+        using var http = new HttpClient(handler);
+        List<UpdateDownloadProgress> reports = [];
+        var staged = UpdateInstaller.DownloadAndStageAsync(
+            parsed, http, tempRoot, new ImmediateProgress<UpdateDownloadProgress>(reports.Add), CancellationToken.None)
+            .GetAwaiter().GetResult();
+
+        True(File.Exists(staged.ArchivePath));
+        True(File.Exists(staged.ExecutablePath));
+        Equal("new-binary-bytes", File.ReadAllText(staged.ExecutablePath));
+        False(Directory.Exists(staleDir));
+        True(reports.Count >= 2);
+        Equal((long)zipBytes.Length, reports[^1].BytesReceived);
+
+        // A mismatching checksum fails and discards the downloaded archive.
+        var badRoot = Path.Combine(tempRoot, "bad");
+        using var badHandler = new BinaryRouteHandler(new Dictionary<string, byte[]>
+        {
+            [parsed.PackageUrl!] = zipBytes,
+            [parsed.ChecksumUrl!] = System.Text.Encoding.UTF8.GetBytes($"{new string('0', 64)}  RaceDock-v1.6.1-win-x64.zip\n")
+        });
+        using var badHttp = new HttpClient(badHandler);
+        var checksumFailed = false;
+        try
+        {
+            UpdateInstaller.DownloadAndStageAsync(parsed, badHttp, badRoot, null, CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch (InvalidDataException) { checksumFailed = true; }
+        True(checksumFailed);
+        False(File.Exists(Path.Combine(badRoot, "v1.6.1", "RaceDock-v1.6.1-win-x64.zip")));
+
+        // Path traversal entries inside an archive are rejected before extraction.
+        var traversalZip = Path.Combine(tempRoot, "traversal.zip");
+        File.WriteAllBytes(traversalZip, CreateZipBytes(("../evil.exe", "x"u8.ToArray()), ("RaceDock.exe", "y"u8.ToArray())));
+        var traversalRejected = false;
+        try { UpdateInstaller.ExtractPackage(traversalZip, Path.Combine(tempRoot, "traversal-out")); }
+        catch (InvalidDataException) { traversalRejected = true; }
+        True(traversalRejected);
+
+        True(UpdateInstaller.CanInstallInPlace(@"D:\Software\RaceDock.exe", isPackaged: false));
+        False(UpdateInstaller.CanInstallInPlace(@"C:\Program Files\dotnet\dotnet.exe", isPackaged: false));
+        False(UpdateInstaller.CanInstallInPlace(@"D:\Software\RaceDock.exe", isPackaged: true));
+
+        var script = UpdateInstaller.BuildWindowsUpdaterScript(
+            4242, @"C:\Users\A'B\staging", @"D:\Software\Race Dock", @"D:\Software\Race Dock\RaceDock.exe", @"C:\Users\A'B\v1.6.1");
+        True(script.Contains("$pidToWait = 4242", StringComparison.Ordinal));
+        True(script.Contains("'C:\\Users\\A''B\\staging'", StringComparison.Ordinal));
+    }
+    finally
+    {
+        if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+    }
+}
+
+static byte[] CreateZipBytes(params (string Name, byte[] Content)[] entries)
+{
+    using var memory = new MemoryStream();
+    using (var zip = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+    {
+        foreach (var (name, content) in entries)
+        {
+            var entry = zip.CreateEntry(name);
+            using var stream = entry.Open();
+            stream.Write(content);
+        }
+    }
+    return memory.ToArray();
 }
 
 static void NextSessionPresentation()
@@ -6322,4 +6443,22 @@ sealed class DelegateCalendar(Championship championship, Func<IReadOnlyList<Upco
     public IReadOnlyList<Championship> Championships { get; } = [championship];
     public Task<IReadOnlyList<UpcomingSession>> GetUpcomingAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
         Task.FromResult(load());
+}
+
+sealed class BinaryRouteHandler(Dictionary<string, byte[]> routes) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var uri = request.RequestUri!.AbsoluteUri;
+        if (!routes.TryGetValue(uri, out var payload))
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+        var content = new ByteArrayContent(payload);
+        content.Headers.ContentLength = payload.Length;
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content });
+    }
+}
+
+sealed class ImmediateProgress<T>(Action<T> onReport) : IProgress<T>
+{
+    public void Report(T value) => onReport(value);
 }

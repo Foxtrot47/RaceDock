@@ -4,6 +4,10 @@ All notable RaceDock changes are recorded here. Release packages include the cor
 
 ## [1.6.1] — 2026-11-28
 
+### Added
+
+- Releases for downloaded builds can be downloaded, checksum-verified and installed in place from the Updates page.
+
 ### Fixed
 
 - A MotoGP, Moto2 or Moto3 session that goes live after its published start time is picked up instead of being skipped until the next session.

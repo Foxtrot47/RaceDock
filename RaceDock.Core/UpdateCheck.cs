@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Globalization;
 using System.Net.Http;
 using System.Text.Json.Nodes;
 
 namespace RaceDock.Core;
 
 /// <summary>A published release that is newer than the running build.</summary>
-public sealed record ReleaseUpdate(string Version, string Url);
+public sealed record ReleaseUpdate(
+    string Version,
+    string Url,
+    string? PackageUrl = null,
+    long? PackageSize = null,
+    string? ChecksumUrl = null);
 
 /// <summary>
 /// Compares the running build against the published releases. Store installations update through the Store,
@@ -52,10 +58,57 @@ public sealed class GitHubReleaseClient : IDisposable
         using var response = await _http.GetAsync(LatestReleaseUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
         var payload = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken)) as JsonObject;
-        var tag = JsonSupport.String(payload?["tag_name"]);
-        var url = JsonSupport.String(payload?["html_url"]) ?? "https://github.com/Foxtrot47/RaceDock/releases";
-        return UpdateCheck.IsNewer(tag, currentVersion) ? new(ReleaseNotes.Normalize(tag), url) : null;
+        return ParseRelease(payload, currentVersion);
     }
+
+    internal static ReleaseUpdate? ParseRelease(JsonObject? payload, string currentVersion)
+    {
+        var tag = JsonSupport.String(payload?["tag_name"]);
+        if (!UpdateCheck.IsNewer(tag, currentVersion)) return null;
+        var version = ReleaseNotes.Normalize(tag);
+        var url = HttpsUrl(JsonSupport.String(payload?["html_url"])) ?? "https://github.com/Foxtrot47/RaceDock/releases";
+        var (packageUrl, packageSize, checksumUrl) = FindWindowsPackage(payload?["assets"] as JsonArray, version);
+        return new(version, url, packageUrl, packageSize, checksumUrl);
+    }
+
+    private static (string? PackageUrl, long? PackageSize, string? ChecksumUrl) FindWindowsPackage(JsonArray? assets, string version)
+    {
+        if (assets is null) return (null, null, null);
+        var expectedName = $"RaceDock-v{version}-win-x64.zip";
+        JsonObject? package = null;
+        foreach (var item in assets.OfType<JsonObject>())
+        {
+            var name = JsonSupport.String(item["name"]);
+            if (name is null || HttpsUrl(JsonSupport.String(item["browser_download_url"])) is null) continue;
+            if (string.Equals(name, expectedName, StringComparison.OrdinalIgnoreCase))
+            {
+                package = item;
+                break;
+            }
+            if (package is null &&
+                name.StartsWith("RaceDock-", StringComparison.OrdinalIgnoreCase) &&
+                name.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase))
+            {
+                package = item;
+            }
+        }
+        if (package is null) return (null, null, null);
+
+        var packageName = JsonSupport.String(package["name"])!;
+        var packageUrl = HttpsUrl(JsonSupport.String(package["browser_download_url"]));
+        long? packageSize = long.TryParse(JsonSupport.String(package["size"]), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedSize) && parsedSize > 0
+            ? parsedSize
+            : null;
+        var checksumName = $"{packageName}.sha256";
+        var checksumUrl = assets.OfType<JsonObject>()
+            .Where(item => string.Equals(JsonSupport.String(item["name"]), checksumName, StringComparison.OrdinalIgnoreCase))
+            .Select(item => HttpsUrl(JsonSupport.String(item["browser_download_url"])))
+            .FirstOrDefault(value => value is not null);
+        return (packageUrl, packageSize, checksumUrl);
+    }
+
+    private static string? HttpsUrl(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? uri.AbsoluteUri : null;
 
     public void Dispose()
     {

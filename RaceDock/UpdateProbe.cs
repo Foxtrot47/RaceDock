@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Net.Http;
 using RaceDock.Core;
-
 namespace RaceDock.App;
 
 /// <summary>
@@ -19,6 +19,17 @@ internal static class UpdateProbe
         true;
 #endif
 
+    public static bool CanInstallInPlace => UpdateInstaller.CanInstallInPlace(Environment.ProcessPath, !IsSupported);
+
+    public static async Task<StagedUpdate> DownloadAsync(
+        ReleaseUpdate update,
+        IProgress<UpdateDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        http.DefaultRequestHeaders.UserAgent.TryParseAdd(BrowserUserAgent.Value);
+        return await UpdateInstaller.DownloadAndStageAsync(update, http, UpdateInstaller.UpdatesRoot, progress, cancellationToken);
+    }
     public static Task<ReleaseUpdate?> CheckAsync(bool refresh = false)
     {
         if (!IsSupported) return Task.FromResult<ReleaseUpdate?>(null);

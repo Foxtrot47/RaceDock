@@ -98,11 +98,17 @@ public partial class App : System.Windows.Application
         });
         menu.Items.Add("View logs", null, (_, _) => _controller?.OpenLogs());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("Exit", null, async (_, _) => { if (_controller is not null) await _controller.DisposeAsync(); Shutdown(); });
+        menu.Items.Add("Exit", null, async (_, _) => await ShutdownAsync());
         _tray = new System.Windows.Forms.NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Text = "RaceDock", Visible = true, ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => _controller?.ShowSettings();
     }
 
+
+    public async Task ShutdownAsync()
+    {
+        if (_controller is not null) await _controller.DisposeAsync();
+        Shutdown();
+    }
     protected override void OnExit(ExitEventArgs e)
     {
         AppLog.Info("App", "Exited.");
