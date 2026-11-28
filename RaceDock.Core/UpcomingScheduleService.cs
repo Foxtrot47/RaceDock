@@ -364,6 +364,14 @@ public sealed class UpcomingScheduleService : IDisposable
     private readonly CalendarCache _eventSchedules = new();
     private bool _disposed;
 
+    /// <summary>
+    /// Retry cooldown used instead of <see cref="_cacheLifetime"/> when any enabled calendar fails (e.g. launching
+    /// offline at sign-in), so schedules recover soon after connectivity returns without hammering healthy APIs.
+    /// </summary>
+    internal static readonly TimeSpan FailureRetryInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>Whether the last upcoming-schedule load dropped at least one failed calendar.</summary>
+    public bool HasUpcomingFailures => _upcoming.HasFailures;
     public UpcomingScheduleService(IClock? clock = null, TimeSpan? cacheLifetime = null, TimeSpan? sourceTimeout = null)
     {
         _clock = clock ?? new SystemClock();
@@ -431,10 +439,11 @@ public sealed class UpcomingScheduleService : IDisposable
             var sources = _calendars.Where(calendar => calendar.Championships.Any(enabled.Contains));
             var results = await Task.WhenAll(sources.Select(calendar => QueryAsync(calendar, now, read, cancellationToken)));
             cache.Sessions = results
-                .SelectMany(sessions => sessions)
+                .SelectMany(result => result.Sessions)
                 .Where(session => enabled.Contains(session.Championship) && session.IsAhead(now, TimeZoneInfo.Local))
                 .OrderBy(session => session.StartUtc)
                 .ToList();
+            cache.HasFailures = results.Any(result => result.Failed);
             cache.For = new HashSet<Championship>(enabled);
             cache.At = _clock.UtcNow;
             return cache.Sessions;
@@ -442,11 +451,14 @@ public sealed class UpcomingScheduleService : IDisposable
         finally { _refresh.Release(); }
     }
 
-    private bool IsFresh(CalendarCache cache, IReadOnlySet<Championship> enabled) =>
-        _clock.UtcNow - cache.At < _cacheLifetime && cache.For.SetEquals(enabled) &&
-        cache.Sessions.All(session => session.IsAhead(_clock.UtcNow, TimeZoneInfo.Local));
+    private bool IsFresh(CalendarCache cache, IReadOnlySet<Championship> enabled)
+    {
+        var lifetime = cache.HasFailures && FailureRetryInterval < _cacheLifetime ? FailureRetryInterval : _cacheLifetime;
+        return _clock.UtcNow - cache.At < lifetime && cache.For.SetEquals(enabled) &&
+            cache.Sessions.All(session => session.IsAhead(_clock.UtcNow, TimeZoneInfo.Local));
+    }
 
-    private async Task<IReadOnlyList<UpcomingSession>> QueryAsync(
+    private async Task<(IReadOnlyList<UpcomingSession> Sessions, bool Failed)> QueryAsync(
         IChampionshipCalendar calendar,
         DateTimeOffset now,
         Func<IChampionshipCalendar, DateTimeOffset, CancellationToken, Task<IReadOnlyList<UpcomingSession>>> read,
@@ -456,12 +468,12 @@ public sealed class UpcomingScheduleService : IDisposable
         timeout.CancelAfter(_sourceTimeout);
         try
         {
-            return await read(calendar, now, timeout.Token);
+            return (await read(calendar, now, timeout.Token), false);
         }
         catch (Exception failure) when (failure is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             AppLog.Warning("Schedule", $"{calendar.GetType().Name} did not return a calendar.", failure);
-            return [];
+            return ([], true);
         }
     }
 
@@ -479,5 +491,6 @@ public sealed class UpcomingScheduleService : IDisposable
         public IReadOnlyList<UpcomingSession> Sessions = [];
         public IReadOnlySet<Championship> For = new HashSet<Championship>();
         public DateTimeOffset At = DateTimeOffset.MinValue;
+        public bool HasFailures;
     }
 }

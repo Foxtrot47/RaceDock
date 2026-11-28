@@ -81,6 +81,7 @@ var tests = new (string Name, Action Run)[]
     ("championship calendars select the next published event", ChampionshipCalendarSelection),
     ("the Formula 1 calendar includes practice sessions", F1CalendarIncludesPractice),
     ("the schedule service queries only enabled championships", UpcomingScheduleAggregation),
+    ("the schedule service retries after a failed load instead of caching it for hours", ScheduleServiceRetriesAfterFailure),
     ("event schedules preserve next-session queries and isolate caches", EventScheduleAggregation),
     ("changelog entries drive release notes and update checks", ReleaseNotesAndUpdateCheck),
     ("the idle widget names the next session and when it starts", NextSessionPresentation),
@@ -2976,6 +2977,55 @@ static void UpcomingScheduleAggregation()
     var stalling = new StubCalendar(Championship.Dtm, TimeSpan.FromSeconds(30));
     var timed = new UpcomingScheduleService([stalling], clock, TimeSpan.FromHours(6), TimeSpan.FromMilliseconds(150));
     Equal(0, timed.GetUpcomingAsync(enabled, CancellationToken.None).GetAwaiter().GetResult().Count);
+}
+
+// Launching offline used to cache an empty schedule for the full six-hour lifetime; a failed load must retry
+// shortly after while a genuinely empty off-season schedule keeps the long cache lifetime.
+static void ScheduleServiceRetriesAfterFailure()
+{
+    var clock = new FakeClock(new DateTimeOffset(2026, 11, 28, 10, 15, 0, TimeSpan.Zero));
+    var calls = 0;
+    var fail = true;
+    var session = new UpcomingSession(Championship.Formula1, "Qatar Grand Prix", "Qualifying", clock.UtcNow.AddHours(8));
+    var recovering = new DelegateCalendar(Championship.Formula1, () =>
+    {
+        calls++;
+        if (fail) throw new HttpRequestException("No such host is known.");
+        return [session];
+    });
+    var enabled = new HashSet<Championship> { Championship.Formula1 };
+    using var service = new UpcomingScheduleService([recovering], clock, TimeSpan.FromHours(6), TimeSpan.FromSeconds(5));
+
+    Equal(0, service.GetUpcomingAsync(enabled, CancellationToken.None).GetAwaiter().GetResult().Count);
+    True(service.HasUpcomingFailures);
+    Equal(1, calls);
+
+    clock.Advance(TimeSpan.FromSeconds(30));
+    Equal(0, service.GetUpcomingAsync(enabled, CancellationToken.None).GetAwaiter().GetResult().Count);
+    Equal(1, calls);
+
+    fail = false;
+    clock.Advance(UpcomingScheduleService.FailureRetryInterval);
+    var recovered = service.GetUpcomingAsync(enabled, CancellationToken.None).GetAwaiter().GetResult();
+    Equal(1, recovered.Count);
+    Equal("Qatar Grand Prix", recovered[0].EventName);
+    False(service.HasUpcomingFailures);
+    Equal(2, calls);
+
+    clock.Advance(TimeSpan.FromHours(2));
+    Equal(1, service.GetUpcomingAsync(enabled, CancellationToken.None).GetAwaiter().GetResult().Count);
+    Equal(2, calls);
+
+    // A healthy empty response (such as off-season) is not treated as a failure.
+    var emptyCalls = 0;
+    var empty = new DelegateCalendar(Championship.MotoGp, () => { emptyCalls++; return []; });
+    using var emptyService = new UpcomingScheduleService([empty], clock, TimeSpan.FromHours(6), TimeSpan.FromSeconds(5));
+    var mgp = new HashSet<Championship> { Championship.MotoGp };
+    Equal(0, emptyService.GetUpcomingAsync(mgp, CancellationToken.None).GetAwaiter().GetResult().Count);
+    False(emptyService.HasUpcomingFailures);
+    clock.Advance(UpcomingScheduleService.FailureRetryInterval + TimeSpan.FromMinutes(10));
+    Equal(0, emptyService.GetUpcomingAsync(mgp, CancellationToken.None).GetAwaiter().GetResult().Count);
+    Equal(1, emptyCalls);
 }
 
 static void EventScheduleAggregation()
@@ -6265,4 +6315,11 @@ sealed class StubCalendar : IChampionshipCalendar
         if (_delay > TimeSpan.Zero) await Task.Delay(_delay, cancellationToken);
         return _sessions;
     }
+}
+
+sealed class DelegateCalendar(Championship championship, Func<IReadOnlyList<UpcomingSession>> load) : IChampionshipCalendar
+{
+    public IReadOnlyList<Championship> Championships { get; } = [championship];
+    public Task<IReadOnlyList<UpcomingSession>> GetUpcomingAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        Task.FromResult(load());
 }

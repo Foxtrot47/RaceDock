@@ -421,7 +421,8 @@ public sealed class AppController : IAsyncDisposable
         var upcoming = NextSessionDisplay.Schedule(_upcoming, now);
         _taskbar?.UpdateOverlaySchedule(upcoming, now);
         if (!_settings.ShowNextSessionWhenIdle) { _taskbar?.Hide(); return; }
-        if (_upcoming.Any(session => !NextSessionDisplay.IsScheduled(session, now))) _ = RefreshNextSessionAsync();
+        if (_schedule.HasUpcomingFailures || _upcoming.Any(session => !NextSessionDisplay.IsScheduled(session, now)))
+            _ = RefreshNextSessionAsync();
         // An exhausted calendar means the feeds, not the schedule, own what happens next.
         if (upcoming.Count == 0)
         {
