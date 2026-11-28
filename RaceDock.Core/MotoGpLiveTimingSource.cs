@@ -99,9 +99,11 @@ public sealed class MotoGpLiveTimingSource : ILiveTimingSource
         if (live || _schedule is null) return _pollInterval;
         try
         {
+            var now = _clock.UtcNow;
+            // Read the timetable from the start of the grace so a session past its published start stays selected.
             var sessions = ChampionshipCalendars.NextMotorcycleGrandPrix(
-                await _schedule.GetEventsAsync(_clock.UtcNow, cancellationToken), _clock.UtcNow);
-            return IdleDelay(sessions, _targetChampionship, _clock.UtcNow, _pollInterval);
+                await _schedule.GetEventsAsync(now, cancellationToken), now - SessionStartGrace);
+            return IdleDelay(sessions, _targetChampionship, now, _pollInterval);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception failure)
@@ -111,10 +113,16 @@ public sealed class MotoGpLiveTimingSource : ILiveTimingSource
         }
     }
 
+    /// <summary>
+    /// How long a session stays due after its published start. The gateway reports a session as running only once
+    /// it is under way, which can trail the timetable, and a race publishes no end time to wait for instead.
+    /// </summary>
+    internal static readonly TimeSpan SessionStartGrace = TimeSpan.FromHours(2);
+
     internal static TimeSpan IdleDelay(IReadOnlyList<UpcomingSession> sessions, Championship? target,
         DateTimeOffset now, TimeSpan pollInterval)
     {
-        var next = sessions.FirstOrDefault(session => session.StartUtc > now &&
+        var next = sessions.FirstOrDefault(session => session.StartUtc > now - SessionStartGrace &&
             (target is null || session.Championship == target));
         if (next is null) return TimeSpan.FromHours(6);
         var untilLead = next.StartUtc - now - TimeSpan.FromMinutes(30);

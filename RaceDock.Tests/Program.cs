@@ -149,6 +149,7 @@ var tests = new (string Name, Action Run)[]
     ("F1 Academy array timing publishes live data", F1AcademyLiveTiming),
     ("MotoGP lite payload maps Moto3 timing", MotoGpLitePayload),
     ("MotoGP source filters categories and publishes lifecycle", MotoGpSourceLifecycle),
+    ("MotoGP source keeps polling a session that is late to start", MotoGpLateStartPolling),
     ("empty MotoGP gateway responses stay connected and hidden", MotoGpEmptyResponse),
     ("F3 standings include roster teams", F3RosterTeams),
     ("F2 standings include roster teams", F2RosterTeams),
@@ -1424,6 +1425,10 @@ static void MotoGpLitePayload()
         scheduled, Championship.Moto3, now, TimeSpan.FromSeconds(5)));
     Equal(TimeSpan.FromSeconds(5), MotoGpLiveTimingSource.IdleDelay(
         scheduled, Championship.Moto3, now.AddHours(3.75), TimeSpan.FromSeconds(5)));
+    Equal(TimeSpan.FromSeconds(5), MotoGpLiveTimingSource.IdleDelay(
+        scheduled, Championship.Moto3, now.AddHours(4).AddSeconds(1), TimeSpan.FromSeconds(5)));
+    Equal(TimeSpan.FromHours(6), MotoGpLiveTimingSource.IdleDelay(
+        scheduled, Championship.Moto3, now.AddHours(4) + MotoGpLiveTimingSource.SessionStartGrace, TimeSpan.FromSeconds(5)));
     Equal(TimeSpan.FromHours(6), MotoGpLiveTimingSource.IdleDelay(
         scheduled, Championship.MotoGp, now, TimeSpan.FromSeconds(5)));
 }
@@ -1487,6 +1492,42 @@ static void MotoGpSourceLifecycle()
     Equal(ConnectionState.Connecting, connections[0]);
     Equal(ConnectionState.Connected, connections[1]);
     Equal(ConnectionState.Disconnected, connections[^1]);
+    source.DisposeAsync().AsTask().GetAwaiter().GetResult();
+}
+
+// The gateway turns to running once the start procedure is done, after the timetable's start. A poll in between
+// used to read the race as already past and sleep for six hours.
+static void MotoGpLateStartPolling()
+{
+    const string gateway = """
+        {
+          "head": { "category": "MotoGP", "event_tv_name": "Grand Prix of Portugal", "session_name": "Grand Prix", "session_status_id": "N" },
+          "rider": { "1": { "order": 1, "rider_id": 8269, "rider_shortname": "R.Fernandez", "pos": 0, "num_lap": 0 } }
+        }
+        """;
+    const string events = """
+        [{
+          "kind": "GP", "name": "GRAND PRIX OF PORTUGAL", "circuit": { "name": "Algarve" },
+          "date_start": "2026-11-20T08:00:00+00:00", "date_end": "2026-11-22T18:00:00+00:00",
+          "broadcasts": [
+            { "type": "SESSION", "name": "Warm Up", "category": { "acronym": "MGP" }, "date_start": "2026-11-22T09:00:00+0000" },
+            { "type": "SESSION", "name": "Grand Prix", "category": { "acronym": "MGP" }, "date_start": "2026-11-22T13:00:00+0000" }
+          ]
+        }]
+        """;
+    var clock = new FakeClock(new DateTimeOffset(2026, 11, 22, 13, 0, 1, TimeSpan.Zero));
+    var delay = new BlockingDelay();
+    using var http = new HttpClient(new StaticJsonHandler(gateway));
+    using var scheduleHttp = new HttpClient(new StaticJsonHandler(events)) { BaseAddress = new Uri("https://example.test/") };
+    var source = new MotoGpLiveTimingSource(http, clock, delay, new AlertArbiter(clock), TimeSpan.FromSeconds(5),
+        targetChampionship: Championship.MotoGp, schedule: new MotoGpScheduleClient(scheduleHttp));
+    List<TimingSnapshot> snapshots = [];
+    source.SnapshotReceived += snapshots.Add;
+
+    source.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+    True(delay.WaitUntilCalled(TimeSpan.FromSeconds(2)));
+    Equal(SessionLifecycle.PreSession, snapshots.Last().Lifecycle);
+    Equal(TimeSpan.FromSeconds(5), delay.Duration);
     source.DisposeAsync().AsTask().GetAwaiter().GetResult();
 }
 
