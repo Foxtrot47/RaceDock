@@ -1,0 +1,8 @@
+{
+  "name": "racedock-f1-academy-recorder",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright": "^1.66.1"
+  }
+}
