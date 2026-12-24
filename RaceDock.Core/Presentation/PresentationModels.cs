@@ -126,6 +126,7 @@ public sealed record RaceDockFlyoutState
     public string? TrackCondition { get; init; }
     public string? TrackLabel { get; init; }
     public string? TrackColor { get; init; }
+    public string? TrackTextColor { get; init; }
     /// <summary>The session on the flyout has reached the chequered flag.</summary>
     public bool Finished { get; init; }
     /// <summary>The flyout is held as an overlay, so it never follows the rotation.</summary>

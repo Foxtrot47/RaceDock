@@ -74,6 +74,23 @@ internal static class PresentationTests
         True(Flyout(justSet, Settings()).Rows[0].IsLapTimeFastest);
     }
 
+    public static void TrackBadgeIsShortAndReadable()
+    {
+        foreach (var (condition, label, text) in new[]
+        {
+            (TrackCondition.Yellow, "YELLOW", "#000000"),
+            (TrackCondition.FullCourseYellow, "FCY", "#000000"),
+            (TrackCondition.DoubleYellow, "DBL YELLOW", "#000000"),
+            (TrackCondition.SafetyCar, "SAFETY CAR", "#000000"),
+            (TrackCondition.RedFlag, "RED FLAG", "#FFFFFF")
+        })
+        {
+            var flyout = Flyout(Snapshot(Championship.Formula1, Standing(1, "NOR")) with { TrackCondition = condition }, Settings());
+            Equal(label, flyout.TrackLabel);
+            Equal(text, flyout.TrackTextColor);
+        }
+    }
+
     public static void SectorAndMiniSectorColors()
     {
         var sectors = new SectorTimingSet(

@@ -156,6 +156,7 @@ public static class RaceDockPresentationBuilder
             TrackCondition = snapshot.TrackCondition.ToString(),
             TrackLabel = snapshot.TrackCondition == TrackCondition.Unknown ? "TRACK —" : TrackLabel(snapshot.TrackCondition),
             TrackColor = TrackColor(snapshot.TrackCondition),
+            TrackTextColor = TrackTextColor(snapshot.TrackCondition),
             Finished = snapshot.Lifecycle == SessionLifecycle.Ended,
             ShowManufacturerLogos = display.FlyoutUseManufacturerLogos,
             Width = width,
@@ -635,8 +636,8 @@ public static class RaceDockPresentationBuilder
     private static string TrackLabel(TrackCondition condition) => condition switch
     {
         TrackCondition.Yellow => "YELLOW",
-        TrackCondition.FullCourseYellow => "FULL COURSE YELLOW",
-        TrackCondition.DoubleYellow => "DOUBLE YELLOW",
+        TrackCondition.FullCourseYellow => "FCY",
+        TrackCondition.DoubleYellow => "DBL YELLOW",
         TrackCondition.SafetyCar => "SAFETY CAR",
         TrackCondition.VirtualSafetyCar => "VSC",
         TrackCondition.VirtualSafetyCarEnding => "VSC ENDING",
@@ -651,6 +652,14 @@ public static class RaceDockPresentationBuilder
         TrackCondition.RedFlag => "#CC283E",
         _ => "#5C606A"
     };
+
+    /// <summary>Letters by contrast against the badge, except on red, where white reads better as on the strip.</summary>
+    private static string TrackTextColor(TrackCondition condition)
+    {
+        var color = Convert.FromHexString(TrackColor(condition)[1..]);
+        return condition != TrackCondition.RedFlag && TaskbarContrast.PrefersBlackText(color[0], color[1], color[2])
+            ? "#000000" : "#FFFFFF";
+    }
 
     private static double DriverColumnWidth(TimingSnapshot snapshot, ChampionshipDisplaySettings display)
     {

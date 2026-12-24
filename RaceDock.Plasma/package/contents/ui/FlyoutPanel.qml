@@ -26,6 +26,8 @@ Item {
     signal configureRequested()
 
     readonly property int tableHeaderHeight: 24
+    /// Every badge in the header is the same size, whatever it says.
+    readonly property size badgeSize: Qt.size(64, 24)
     /// The feed tabs belong to a classification; the schedule has nothing to switch between.
     readonly property bool feedTabsVisible: state.mode === "live" && (state.feeds || []).length > 0
     readonly property real feedTabsHeight: feedTabsVisible ? feedTabs.implicitHeight + 6 : 0
@@ -159,16 +161,17 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
+                spacing: 4
 
                 // A healthy live feed needs no badge, as on Windows: only a problem or a replay is
                 // worth the space.
                 Rectangle {
+                    objectName: "statusBadge"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !(panel.client && panel.client.connected)
                         || (panel.state.viewMode || "live") !== "live"
-                    implicitWidth: statusRow.implicitWidth + 10
-                    implicitHeight: 24
+                    width: panel.badgeSize.width
+                    height: panel.badgeSize.height
                     radius: 7
                     color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
 
@@ -202,10 +205,11 @@ Item {
                 }
 
                 ChequeredFlag {
+                    objectName: "chequeredBadge"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: panel.state.mode === "live" && panel.state.finished === true
-                    width: 72
-                    height: 24
+                    width: panel.badgeSize.width
+                    height: panel.badgeSize.height
                     topLeftRadius: 7
                     topRightRadius: 7
                     bottomRightRadius: 7
@@ -215,21 +219,30 @@ Item {
                 }
 
                 Rectangle {
+                    objectName: "trackBadge"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: panel.state.finished !== true
                         && !!panel.state.trackLabel && panel.state.trackLabel.length > 0
-                    width: trackLabel.implicitWidth + 16
-                    height: 24
+                    width: panel.badgeSize.width
+                    height: panel.badgeSize.height
                     radius: 7
                     color: panel.state.trackColor || "#5C606A"
 
                     RaceDockText {
-                        id: trackLabel
-                        anchors.centerIn: parent
+                        objectName: "trackLabel"
+                        anchors.fill: parent
+                        anchors.leftMargin: 3
+                        anchors.rightMargin: 3
                         text: panel.state.trackLabel || ""
-                        color: "#FFFFFF"
-                        font.pixelSize: 10
-                        font.weight: Font.DemiBold
+                        color: panel.state.trackTextColor || "#FFFFFF"
+                        font.pixelSize: 11
+                        font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        // Longer labels take smaller letters rather than a wider badge.
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 8
+                        elide: Text.ElideRight
                         maximumLineCount: 1
                     }
                 }

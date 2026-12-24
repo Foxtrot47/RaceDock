@@ -127,6 +127,23 @@ TestCase {
         client.flyoutState = originalState;
     }
 
+    function test_header_badges_share_one_size() {
+        const originalState = client.flyoutState;
+        const badge = (name, state) => {
+            client.flyoutState = Object.assign({}, originalState, { viewMode: "archive", finished: false, trackLabel: "" }, state);
+            const item = findChild(flyout, name);
+            return Qt.size(item.width, item.height);
+        };
+        const status = badge("statusBadge", {});
+        compare(badge("chequeredBadge", { finished: true }), status);
+        ["VSC", "SAFETY CAR", "VSC ENDING", "DBL YELLOW", "RED FLAG", "FCY"].forEach(label => {
+            compare(badge("trackBadge", { trackLabel: label }), status);
+            const text = findChild(flyout, "trackLabel");
+            verify(text.contentWidth <= text.width && text.contentHeight <= text.height, label + " does not fit");
+        });
+        client.flyoutState = originalState;
+    }
+
     function test_feed_tabs() {
         const originalState = client.flyoutState;
         const row = { name: "Driver", code: "DRV", team: "" };
