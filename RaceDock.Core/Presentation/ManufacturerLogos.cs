@@ -14,7 +14,7 @@ namespace RaceDock.Core.Presentation;
 /// </summary>
 public static class ManufacturerLogos
 {
-    public sealed record LogoDefinition(string Asset, string Color, bool PreserveColors, string[] Aliases);
+    public sealed record LogoDefinition(string Asset, string Color, bool PreserveColors, string[] Aliases, string? DarkAsset = null);
 
     private static readonly Lazy<Dictionary<string, LogoDefinition>> Catalog = new(LoadCatalog);
     private static readonly ConcurrentDictionary<string, LogoDefinition?> ResolvedNames = new(StringComparer.Ordinal);
@@ -27,6 +27,22 @@ public static class ManufacturerLogos
         var name = manufacturer ?? "";
         return ResolvedNames.GetOrAdd(name, ResolveUncached);
     }
+
+    /// <summary>
+    /// The mark for a classified entry. Which name identifies an entry depends on the series, so this follows the
+    /// same order as the Windows front end's ManufacturerLogo.TryCreateForStanding.
+    /// </summary>
+    public static LogoDefinition? ResolveForStanding(CompetitorStanding standing, Championship championship) => championship switch
+    {
+        // An INDYCAR Chevrolet is an engine supplier, shown by the bowtie; everywhere else the name means a Corvette.
+        Championship.IndyCar => Resolve(standing.Team) ?? Resolve(
+            string.Equals(standing.Manufacturer, "Chevrolet", StringComparison.OrdinalIgnoreCase)
+                ? "Chevrolet Bowtie" : standing.Manufacturer),
+        Championship.FormulaE => Resolve(standing.Team) ?? Resolve(standing.Manufacturer),
+        // F1 Academy shows each driver's F1 backer; the entrant team would mix two kinds of mark.
+        Championship.F1Academy => Resolve(standing.Manufacturer),
+        _ => Resolve(standing.Manufacturer) ?? Resolve(standing.Team)
+    };
 
     private static LogoDefinition? ResolveUncached(string manufacturer)
     {

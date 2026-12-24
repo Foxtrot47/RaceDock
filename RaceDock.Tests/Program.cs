@@ -182,6 +182,7 @@ var tests = new (string Name, Action Run)[]
     ("rally split values keep their provider slots", PresentationTests.RallySplitsFollowProviderIdentity),
     ("energy thresholds map to good warning and low", PresentationTests.EnergyThresholds),
     ("alerts and taskbar flags map to their colours", PresentationTests.AlertAndFlagMapping),
+    ("the championship decides which mark identifies an entry", PresentationTests.ChampionshipDecidesWhichMarkIdentifiesAnEntry),
     ("idle widget and schedule flyout word the next session", PresentationTests.ScheduleWordingAndCountdowns),
     ("the front-end JSON contract is camel case and clamps", PresentationTests.JsonContractIsCamelCaseWithStringEnums),
     ("manufacturer logos resolve from the embedded alias catalog", PresentationTests.ManufacturerLogosResolveThroughOneCatalog),

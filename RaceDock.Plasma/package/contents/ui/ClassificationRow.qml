@@ -96,6 +96,7 @@ Item {
                     width: 18
                     height: 18
                     asset: rowItem.logoVisible ? rowItem.row.manufacturerLogo : ""
+                    darkAsset: rowItem.row.manufacturerLogoDark || ""
                     accent: rowItem.logoVisible ? rowItem.row.manufacturerLogoColor : "#FFFFFF"
                     preserveColors: rowItem.logoVisible
                         && rowItem.row.manufacturerLogoPreserveColors === true

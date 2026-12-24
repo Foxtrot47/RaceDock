@@ -14,6 +14,8 @@ Item {
     id: logo
 
     property string asset: ""
+    /// Replaces `asset` on a dark theme, for a mark that is too dark to read there.
+    property string darkAsset: ""
     property color accent: "#FFFFFF"
     property bool preserveColors: false
 
@@ -23,6 +25,9 @@ Item {
         }
         return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b);
     }
+
+    readonly property string themedAsset: darkAsset && luminance(Kirigami.Theme.textColor) > 0.5
+        ? darkAsset : asset
 
     readonly property color visibleAccent: {
         const highest = Math.max(accent.r, accent.g, accent.b);
@@ -38,7 +43,7 @@ Item {
     Image {
         id: artwork
         anchors.fill: parent
-        source: logo.asset ? "logos/" + logo.asset : ""
+        source: logo.themedAsset ? "logos/" + logo.themedAsset : ""
         visible: true
         fillMode: Image.PreserveAspectFit
         asynchronous: true

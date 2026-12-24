@@ -281,6 +281,20 @@ internal static class PresentationTests
             snapshot, Settings(), [], Alert(AlertKind.FastestLap), Now, Utc, testMode: false).Alert!.Kind);
     }
 
+    public static void ChampionshipDecidesWhichMarkIdentifiesAnEntry()
+    {
+        var chevrolet = Standing(1, "PAL") with { Team = "No Such Team", Manufacturer = "Chevrolet" };
+        Equal("chevrolet.svg", ManufacturerLogos.ResolveForStanding(chevrolet, Championship.IndyCar)?.Asset);
+        Equal("corvette.png", ManufacturerLogos.ResolveForStanding(chevrolet, Championship.Imsa)?.Asset);
+        Equal("indycar-team-penske.png", ManufacturerLogos.ResolveForStanding(
+            chevrolet with { Team = "Team Penske" }, Championship.IndyCar)?.Asset);
+        // An unknown manufacturer falls back to the team, except where the team is a different kind of mark.
+        var prema = Standing(1, "PIN") with { Team = "Prema Racing", Manufacturer = "Unknown Backer" };
+        Equal("prema.png", ManufacturerLogos.ResolveForStanding(prema, Championship.Formula2)?.Asset);
+        Equal<string?>(null, ManufacturerLogos.ResolveForStanding(prema, Championship.F1Academy)?.Asset);
+        Equal("rb-dark.svg", ManufacturerLogos.Resolve("Racing Bulls")?.DarkAsset);
+    }
+
     public static void ScheduleWordingAndCountdowns()
     {
         var upcoming = new[]

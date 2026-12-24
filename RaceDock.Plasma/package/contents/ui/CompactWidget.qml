@@ -200,6 +200,7 @@ MouseArea {
                             Layout.preferredHeight: 26
                             visible: cell.logoVisible
                             asset: cell.logoVisible ? cell.competitor.manufacturerLogo : ""
+                            darkAsset: cell.logoVisible ? cell.competitor.manufacturerLogoDark || "" : ""
                             accent: cell.logoVisible ? cell.competitor.manufacturerLogoColor : "#FFFFFF"
                             preserveColors: cell.logoVisible
                                 && cell.competitor.manufacturerLogoPreserveColors === true

@@ -236,7 +236,7 @@ public static class RaceDockPresentationBuilder
             : standing.LastLapTime ?? standing.ResultTime;
         var visible = columns.Where(column => column.Visible).Select(column => column.Key).ToHashSet(StringComparer.Ordinal);
 
-        var logo = ManufacturerLogos.Resolve(standing.Manufacturer ?? standing.Team);
+        var logo = ManufacturerLogos.ResolveForStanding(standing, snapshot.Championship);
 
         return new RaceDockRow
         {
@@ -246,6 +246,7 @@ public static class RaceDockPresentationBuilder
             Name = ChampionshipDisplay.FlyoutDriverName(snapshot.Championship, standing),
             Team = standing.Team,
             ManufacturerLogo = logo?.Asset,
+            ManufacturerLogoDark = logo?.DarkAsset,
             ManufacturerLogoColor = logo?.Color ?? "#FFFFFF",
             ManufacturerLogoPreserveColors = logo?.PreserveColors ?? false,
             Gap = visible.Contains("gap") ? (standing.Position == 1 ? "LEADER" : standing.GapToLeader ?? "—") : null,
@@ -396,7 +397,7 @@ public static class RaceDockPresentationBuilder
             .Select(standing =>
             {
                 var (start, end) = PositionColorsFor(standing.Position, true);
-                var logo = ManufacturerLogos.Resolve(standing.Manufacturer ?? standing.Team);
+                var logo = ManufacturerLogos.ResolveForStanding(standing, snapshot.Championship);
                 return new RaceDockCompetitor
                 {
                     Position = standing.Position,
@@ -410,6 +411,7 @@ public static class RaceDockPresentationBuilder
                     Category = standing.Category,
                     Manufacturer = standing.Manufacturer,
                     ManufacturerLogo = logo?.Asset,
+                    ManufacturerLogoDark = logo?.DarkAsset,
                     ManufacturerLogoColor = logo?.Color ?? "#FFFFFF",
                     ManufacturerLogoPreserveColors = logo?.PreserveColors ?? false,
                     PositionColorStart = start,
