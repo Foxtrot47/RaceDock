@@ -137,7 +137,7 @@ Item {
                 required property var modelData
                 readonly property var column: modelData
                 width: column.visible ? column.width : 0
-                height: parent.height
+                height: rowItem.height
                 visible: width > 0
 
                 RaceDockText {
@@ -327,7 +327,7 @@ Item {
 
                 Rectangle {
                     anchors.centerIn: parent
-                    visible: cell.column.key === "status" && rowItem.row.status && rowItem.row.status.text.length > 0
+                    visible: cell.column.key === "status" && !!rowItem.row.status && rowItem.row.status.text.length > 0
                     width: Math.min(cell.width - 8, statusLabel.implicitWidth + 10)
                     height: 20
                     radius: 3

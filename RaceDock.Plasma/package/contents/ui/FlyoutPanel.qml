@@ -383,21 +383,41 @@ Item {
 
                 ListView {
                     id: classification
+                    objectName: "classification"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
                     spacing: 0
-                    model: panel.state.rows || []
+
+                    readonly property var rows: panel.state.rows || []
+                    readonly property string championship: panel.state.championship || ""
+
+                    // Every poll brings a new rows array, and a list given a new model rebuilds and jumps to
+                    // the top. The model is only one slot per row; the delegates look their data up by index.
+                    model: ListModel {
+                        id: rowSlots
+                    }
+
+                    function syncSlots() {
+                        while (rowSlots.count < rows.length)
+                            rowSlots.append({});
+                        if (rowSlots.count > rows.length)
+                            rowSlots.remove(rows.length, rowSlots.count - rows.length);
+                    }
+
+                    onRowsChanged: syncSlots()
+                    onChampionshipChanged: positionViewAtBeginning()
 
                     ScrollBar.vertical: ScrollBar {
+                        objectName: "classificationScrollBar"
                         policy: ScrollBar.AsNeeded
                     }
 
                     delegate: ClassificationRow {
                         required property int index
-                        required property var modelData
                         width: classification.width
-                        row: modelData
+                        // A removed row can outlive its data for a moment.
+                        row: classification.rows[index] || ({})
                         columns: panel.state.columns || []
                         driverWidth: panel.state.driverColumnWidth || 180
                         showManufacturerLogos: panel.state.showManufacturerLogos === true
