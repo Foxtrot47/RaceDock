@@ -16,14 +16,14 @@ public sealed class RaceDockSession : IAsyncDisposable
 
     private static readonly LiveFeed[] LiveFeeds =
     [
-        new(Championship.Formula1, "F1", owner => new F1LiveTimingSource(owner._processor, owner._clock)),
-        new(Championship.Formula2, "F2", owner => new F2LiveTimingSource(owner._clock, owner._alerts)),
-        new(Championship.Formula3, "F3", owner => new F2LiveTimingSource(owner._clock, owner._alerts, "F3")),
+        new(Championship.Formula1, "F1", owner => new F1LiveTimingSource(owner._processor, owner._clock, owner._feedEndpoints.Formula1WebSocket)),
+        new(Championship.Formula2, "F2", owner => new F2LiveTimingSource(owner._clock, owner._alerts, "F2", owner._feedEndpoints.Formula2Base)),
+        new(Championship.Formula3, "F3", owner => new F2LiveTimingSource(owner._clock, owner._alerts, "F3", owner._feedEndpoints.Formula3Base)),
         new(Championship.MotoGp, "MotoGP", owner => new MotoGpLiveTimingSource(owner._clock, owner._alerts, Championship.MotoGp)),
         new(Championship.Moto2, "Moto2", owner => new MotoGpLiveTimingSource(owner._clock, owner._alerts, Championship.Moto2)),
         new(Championship.Moto3, "Moto3", owner => new MotoGpLiveTimingSource(owner._clock, owner._alerts, Championship.Moto3)),
-        new(Championship.GtWorldChallengeEurope, "GTWC", owner => new GtwcLiveTimingSource(owner._clock, owner._alerts)),
-        new(Championship.WorldEnduranceChampionship, "WEC", owner => new WecLiveTimingSource(owner._clock, owner._alerts)),
+        new(Championship.GtWorldChallengeEurope, "GTWC", owner => new GtwcLiveTimingSource(owner._clock, owner._alerts, owner._feedEndpoints.GtwcBase)),
+        new(Championship.WorldEnduranceChampionship, "WEC", owner => new WecLiveTimingSource(owner._clock, owner._alerts, owner._feedEndpoints.GriiipBase)),
         new(Championship.EuropeanLeMansSeries, "ELMS", owner => new ElmsLiveTimingSource(owner._clock, owner._alerts)),
         new(Championship.MichelinLeMansCup, "Le Mans Cup", owner => new MichelinLeMansCupLiveTimingSource(owner._clock, owner._alerts)),
         new(Championship.WorldRallyChampionship, "WRC", owner => new WrcLiveTimingSource(owner._clock, owner._alerts)),
@@ -44,6 +44,8 @@ public sealed class RaceDockSession : IAsyncDisposable
     private readonly object _stateGate = new();
     private readonly object _renderGate = new();
     private readonly Dictionary<Championship, TimingSnapshot> _latestSnapshots = [];
+    private FeedEndpoints _feedEndpoints = FeedEndpoints.Live;
+    private IReadOnlySet<Championship>? _feedServerChampionships;
     private ILiveTimingSource? _source;
     private TimingSnapshot? _pending;
     private TimingSnapshot? _currentSnapshot;
@@ -123,6 +125,21 @@ public sealed class RaceDockSession : IAsyncDisposable
     public Task SetTestModeAsync(bool enabled) =>
         SwitchSourceAsync(enabled ? TimingSourceMode.Scenario : TimingSourceMode.Live);
 
+    /// <summary>
+    /// Points every live adapter at a local feed server and enables the championships that server advertises. Call it
+    /// before <see cref="StartAsync"/>; the real transports and mapping then run against recorded payloads.
+    /// </summary>
+    public async Task ConnectFeedServerAsync(Uri server)
+    {
+        _feedEndpoints = FeedEndpoints.ForServer(server);
+        var served = FeedServerCatalog.Championships(
+            await FeedServerCatalog.GetStreamIdsAsync(server, _lifetime.Token));
+        // Naming a server means "do not reach providers", so an unreachable one leaves the emulated adapters
+        // retrying rather than quietly opening live connections.
+        _feedServerChampionships = served.Count > 0 ? served : FeedServerCatalog.EmulatedChampionships;
+        AppLog.Info("Session", $"Feed server {server}: {string.Join(", ", _feedServerChampionships.OrderBy(value => value))}");
+    }
+
     public async Task RestartAsync()
     {
         await _sourceSwitch.WaitAsync(_lifetime.Token);
@@ -159,7 +176,7 @@ public sealed class RaceDockSession : IAsyncDisposable
         _settings = normalized;
         // Hiding the championship that is on track must clear it immediately: no new snapshot is
         // guaranteed to arrive for a paused replay, and a stale classification would ignore the setting.
-        if (_currentSnapshot is { } current && !normalized.IsChampionshipVisible(current.Championship))
+        if (_currentSnapshot is { } current && !IsShown(current.Championship))
         {
             _currentSnapshot = null;
             Interlocked.Exchange(ref _pending, null);
@@ -259,8 +276,14 @@ public sealed class RaceDockSession : IAsyncDisposable
         finally { _sourceSwitch.Release(); }
     }
 
+    /// <summary>A feed-server session tests the streams the server advertises, so it shows them even when hidden.</summary>
+    private bool IsShown(Championship championship) =>
+        championship == Championship.Unknown || _feedServerChampionships is not null || _settings.IsChampionshipVisible(championship);
+
     private IEnumerable<LiveFeed> EnabledFeeds()
     {
+        if (_feedServerChampionships is { } served)
+            return LiveFeeds.Where(feed => served.Contains(feed.Championship));
         var enabled = EnabledChampionships(_settings);
         return LiveFeeds.Where(feed => enabled.Contains(feed.Championship));
     }
@@ -454,7 +477,7 @@ public sealed class RaceDockSession : IAsyncDisposable
         lock (_renderGate)
         {
             if (_disposed) return;
-            if (snapshot.Championship != Championship.Unknown && !_settings.IsChampionshipVisible(snapshot.Championship)) return;
+            if (!IsShown(snapshot.Championship)) return;
             UpdateTimingStatuses(snapshot);
             if (snapshot.Lifecycle == SessionLifecycle.OffSession || (snapshot.Lifecycle == SessionLifecycle.Ended && Archive is null))
             {
@@ -505,7 +528,8 @@ public sealed class RaceDockSession : IAsyncDisposable
 
     private async Task RefreshScheduleAsync()
     {
-        if (_scheduleRefreshRunning || _disposed) return;
+        // A feed-server session exercises recorded streams; asking provider calendars would be live traffic.
+        if (_scheduleRefreshRunning || _disposed || _feedServerChampionships is not null) return;
         _scheduleRefreshRunning = true;
         try
         {

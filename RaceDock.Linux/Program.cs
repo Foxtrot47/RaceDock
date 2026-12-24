@@ -68,6 +68,8 @@ internal static class Program
         var settingsStore = new UserSettingsStore(options.SettingsPath);
         await using var session = new RaceDockSession(settingsStore, timeZone: timeZone);
 
+        if (options.FeedServer is { } feedServer) await session.ConnectFeedServerAsync(feedServer);
+
         if (options.PrintState)
         {
             return await PrintStateAsync(session, options);
@@ -154,6 +156,7 @@ internal static class Program
     private sealed record ServiceOptions(
         bool Scenario,
         string? ArchivePath,
+        Uri? FeedServer,
         string? SettingsPath,
         string? LogFolder,
         string? DumpFeedFolder,
@@ -169,6 +172,7 @@ internal static class Program
 
               --scenario              Run the deterministic test scenario instead of live feeds.
               --archive <path>        Replay a recorded .ndjson feed dump.
+              --feed-server <url>     Point every adapter at a local RaceDock.FeedServer instead of providers.
               --settings <path>       Use a specific settings.json instead of the XDG data path.
               --log-folder <path>     Write app.ndjson logs to a specific folder.
               --dump-feed <folder>    Record every feed payload into a timestamped .ndjson dump.
@@ -184,6 +188,7 @@ internal static class Program
         {
             var scenario = false;
             string? archive = null;
+            Uri? feedServer = null;
             string? settings = null;
             string? logs = null;
             string? dumps = null;
@@ -204,6 +209,11 @@ internal static class Program
                         break;
                     case "--archive":
                         archive = RequireValue(args, ref index, "--archive");
+                        break;
+                    case LaunchArguments.FeedServerFlag:
+                        var url = RequireValue(args, ref index, LaunchArguments.FeedServerFlag);
+                        if (!Uri.TryCreate(url, UriKind.Absolute, out feedServer) || feedServer.Scheme is not ("http" or "https"))
+                            throw new ArgumentException("--feed-server must be an http or https URL.");
                         break;
                     case "--settings":
                         settings = RequireValue(args, ref index, "--settings");
@@ -243,7 +253,7 @@ internal static class Program
             }
 
             return new ServiceOptions(
-                scenario, archive, settings, logs, dumps, timezone, resume, print, delay, help, version);
+                scenario, archive, feedServer, settings, logs, dumps, timezone, resume, print, delay, help, version);
         }
 
         private static string RequireValue(string[] args, ref int index, string option)
