@@ -114,6 +114,13 @@ EOF
     echo "Enabled the systemd user unit at $unit_file"
 fi
 
+# The session bus only watches service folders that existed when it started. On a first install the
+# folder is often new, so without a reload the name stays "not activatable" until the next login.
+if ! gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1; then
+    echo "Could not reload the session bus; log out and back in before using the applet." >&2
+fi
+
 if [ "$install_applet" = 1 ]; then
     if ! command -v kpackagetool6 >/dev/null 2>&1; then
         echo "kpackagetool6 was not found; install plasma-framework or skip with --no-applet." >&2
