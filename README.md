@@ -99,6 +99,10 @@ racedock-service --dump-feed ~/RaceDock/dumps  # record every live feed payload 
 `--archive` replays any of those files through the same presentation path
 the applet polls.
 
+When several series are live, the flyout lists them as tabs, as on Windows: pick one to look at it, or
+**Auto** to follow the panel. Pinning the flyout holds it on the series it is showing while the panel
+keeps rotating.
+
 The Windows app is unaffected: `RaceDock.Core` stays toolkit-neutral and has no Linux-only
 dependencies, so both front ends consume the same feed, settings, and presentation code.
 

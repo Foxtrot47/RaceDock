@@ -128,6 +128,14 @@ public sealed record RaceDockFlyoutState
     public string? TrackColor { get; init; }
     /// <summary>The session on the flyout has reached the chequered flag.</summary>
     public bool Finished { get; init; }
+    /// <summary>The flyout is held as an overlay, so it never follows the rotation.</summary>
+    public bool Pinned { get; init; }
+    /// <summary>The championship the flyout is held on, or null while it follows the rotation.</summary>
+    public string? SelectedFeed { get; init; }
+    /// <summary>Whether the feed tabs offer a way back to the rotation; a pinned flyout does not.</summary>
+    public bool AllowAutoFeed { get; init; } = true;
+    /// <summary>The live-feed tabs, in rotation order. Empty when there is no choice to offer.</summary>
+    public IReadOnlyList<RaceDockFeedTab> Feeds { get; init; } = [];
     public string? EmptyMessage { get; init; }
     public bool ShowManufacturerLogos { get; init; }
     public double Width { get; init; } = 460;
@@ -138,6 +146,18 @@ public sealed record RaceDockFlyoutState
     public IReadOnlyList<RaceDockSplitPoint> SplitPoints { get; init; } = [];
     public IReadOnlyList<RaceDockScheduleItem> Schedule { get; init; } = [];
     public DateTimeOffset UpdatedAt { get; init; }
+}
+
+/// <summary>One championship the flyout can be switched to.</summary>
+public sealed record RaceDockFeedTab
+{
+    public string Championship { get; init; } = "";
+    public string Label { get; init; } = "";
+    public string Tooltip { get; init; } = "";
+    public string Accent { get; init; } = "#7E8798";
+    /// <summary>The session has ended; its final classification can still be shown.</summary>
+    public bool Finished { get; init; }
+    public bool Selected { get; init; }
 }
 
 public sealed record RaceDockColumn

@@ -184,6 +184,79 @@ internal static class SessionTests
         }
     }
 
+    /// <summary>
+    /// Runs three real adapters against a local feed server, which is the only way to have several series live at once
+    /// without depending on a race weekend.
+    /// </summary>
+    public static void FlyoutHoldsAFeedWhileTheWidgetRotates()
+    {
+        using var context = new SessionContext();
+        FeedServerTests.WithThreeStreams(server =>
+        {
+            var session = context.CreateSession();
+            try
+            {
+                // Connect first: applying a rotation change starts the live source, and that must not reach providers.
+                session.ConnectFeedServerAsync(server).GetAwaiter().GetResult();
+                session.ApplySettingsAsync(session.Settings with { RotationSeconds = 5 }).GetAwaiter().GetResult();
+                session.StartAsync().GetAwaiter().GetResult();
+                WaitFor(() => session.Flyout.Feeds.Count >= 2, TimeSpan.FromSeconds(30));
+                True(session.Flyout.AllowAutoFeed);
+                True(session.Flyout.Feeds.All(tab => !tab.Selected));
+
+                // A temporary pick shows that feed at once, whatever the rotation is on.
+                var held = session.Flyout.Feeds[1].Championship;
+                True(Ok(Command(session, "flyoutFeed", held)));
+                Equal(held, session.Flyout.Championship);
+                True(session.Flyout.Feeds.Single(tab => tab.Selected).Championship == held);
+
+                // Pinning keeps it there: the widget rotates onto another series and the panel does not follow.
+                True(Ok(Command(session, "flyoutPin", "true")));
+                True(session.Flyout.Pinned);
+                False(session.Flyout.AllowAutoFeed);
+                WaitFor(() => session.Widget.Championship != held, TimeSpan.FromSeconds(10));
+                Equal(held, session.Flyout.Championship);
+                False(Ok(Command(session, "flyoutFeed", "auto")));
+                False(Ok(Command(session, "flyoutFeed", "NoSuchSeries")));
+
+                // Rebuilding the live source for a settings change does not take the panel off its feed.
+                session.ApplySettingsAsync(session.Settings with { RotationSeconds = 6 }).GetAwaiter().GetResult();
+                Equal(held, session.Flyout.Championship);
+
+                True(Ok(Command(session, "flyoutPin", "false")));
+                False(session.Flyout.Pinned);
+                Equal<string?>(null, session.Flyout.SelectedFeed);
+                WaitFor(() => session.Flyout.Championship == session.Widget.Championship, TimeSpan.FromSeconds(10));
+            }
+            finally
+            {
+                Dispose(session);
+            }
+        });
+    }
+
+    public static void APinnedFlyoutFollowsASourceChange()
+    {
+        using var context = new SessionContext();
+        var session = context.CreateSession();
+        try
+        {
+            // Pinned on the schedule, the panel adopts the first classification that arrives.
+            True(Ok(Command(session, "refreshSchedule")));
+            True(Ok(Command(session, "flyoutPin", "true")));
+            Equal("schedule", session.Flyout.Mode);
+            StartScenario(session);
+            Equal("live", session.Flyout.Mode);
+            Equal("Formula1", session.Flyout.SelectedFeed);
+            // The scenario has no directory, so there is nothing to switch between.
+            Equal(0, session.Flyout.Feeds.Count);
+        }
+        finally
+        {
+            Dispose(session);
+        }
+    }
+
     public static void ArchiveLoadFailureKeepsTheCurrentSource()
     {
         using var context = new SessionContext();

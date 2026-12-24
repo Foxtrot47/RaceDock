@@ -300,6 +300,8 @@ MouseArea {
         visible: widget.idle
 
         ChampionshipMark {
+            // NASCAR's wordmark is unreadable at this size, so the strip shows its bars alone.
+            square: championship.indexOf("Nascar") === 0
             implicitWidth: 42
             implicitHeight: 22
             championship: widget.state.idle ? widget.state.idle.championship : ""

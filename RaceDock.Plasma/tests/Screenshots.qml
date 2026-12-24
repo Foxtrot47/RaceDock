@@ -16,7 +16,7 @@
 //
 // The files land in the working directory: panel.png, panel-yellow.png, panel-redflag.png,
 // panel-single-row.png, panel-single-row-yellow.png, flyout.png, flyout-yellow.png,
-// flyout-sectors.png, flyout-scrolled.png (long classifications only), config-general.png,
+// flyout-sectors.png, flyout-feeds.png, flyout-scrolled.png (long classifications only), config-general.png,
 // config-championships.png, config-championships-wec.png, config-testing.png. This lives outside
 // contents/, so the package does not ship it. The offscreen platform has no Breeze style, so the harness
 // sets Breeze's text and background colours itself; controls still use the fallback style.
@@ -133,6 +133,23 @@ TestCase {
                 height: parent.height
             }
         }
+    }
+
+    /// Several live series need a race weekend, so the tabs are drawn over the scenario's classification.
+    function test_render_feed_tabs() {
+        client.refreshFlyout();
+        tryVerify(function() { return client.flyoutState.mode === "live"; }, 5000);
+        const original = client.flyoutState;
+        const feeds = [
+            { championship: "Formula1", label: "F1", tooltip: "", accent: "#FF1E00", finished: false, selected: true },
+            { championship: "WorldEnduranceChampionship", label: "WEC", tooltip: "", accent: "#00B7F1", finished: false, selected: false },
+            { championship: "MotoGp", label: "MotoGP", tooltip: "", accent: "#7E8798", finished: false, selected: false },
+            { championship: "NascarCup", label: "NASCAR Cup", tooltip: "", accent: "#1F3B73", finished: true, selected: false }
+        ];
+        client.flyoutState = Object.assign({}, original, { feeds: feeds, selectedFeed: "Formula1", finished: true });
+        wait(800);
+        grab(flyoutFrame, "flyout-feeds.png");
+        client.flyoutState = original;
     }
 
     function test_render_single_row() {

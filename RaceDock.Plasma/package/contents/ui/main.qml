@@ -40,6 +40,14 @@ PlasmoidItem {
         return raceDockClient.connected ? "No session on track" : "RaceDock service unavailable";
     }
 
+    /// The championship the pinned overlay is holding. The service owns the hold, but it forgets it
+    /// when it restarts, so the applet remembers enough to put the overlay back on its feed.
+    property string heldFeed: ""
+
+    function setServicePin(argument) {
+        raceDockClient.command("flyoutPin", argument, () => raceDockClient.refreshFlyout());
+    }
+
     function toggleFlyout() {
         // A pinned overlay is independent of the panel: clicking the widget must not dismiss it.
         // Windows keeps the overlay up in this case too.
@@ -150,6 +158,15 @@ PlasmoidItem {
 
         function onSettingsUpdated() {
         }
+
+        function onFlyoutUpdated() {
+            if (!root.pinned)
+                return;
+            if (root.flyoutState.pinned === true)
+                root.heldFeed = root.flyoutState.selectedFeed || root.heldFeed;
+            else
+                root.setServicePin(root.heldFeed || "true");
+        }
     }
 
     onExpandedChanged: {
@@ -157,12 +174,16 @@ PlasmoidItem {
             raceDockClient.refreshFlyout();
             if (!raceDockClient.settingsLoaded)
                 raceDockClient.loadSettings();
+        } else if (!pinned && raceDockClient.flyoutState.selectedFeed) {
+            // A feed picked in the popup lasts as long as the popup; it reopens on the rotation.
+            raceDockClient.command("flyoutFeed", "auto");
         }
     }
 
     onPinnedChanged: {
+        heldFeed = "";
+        setServicePin(pinned ? "true" : "false");
         if (pinned) {
-            raceDockClient.refreshFlyout();
             if (!raceDockClient.settingsLoaded)
                 raceDockClient.loadSettings();
             showPinnedWindow();
@@ -173,6 +194,8 @@ PlasmoidItem {
 
     Component.onCompleted: {
         raceDockClient.loadSettings();
+        // An overlay does not survive a Plasma restart, but the service it was pinned in may have.
+        setServicePin("false");
     }
 
     Component.onDestruction: {

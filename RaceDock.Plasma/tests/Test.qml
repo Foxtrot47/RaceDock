@@ -126,6 +126,44 @@ TestCase {
         client.flyoutState = originalState;
     }
 
+    function test_feed_tabs() {
+        const originalState = client.flyoutState;
+        const row = { name: "Driver", code: "DRV", team: "" };
+        const state = {
+            mode: "live", viewMode: "live", width: 600, height: 420, rows: [row], columns: [],
+            schedule: [], feeds: [], allowAutoFeed: true
+        };
+        client.flyoutState = state;
+        verify(!flyout.feedTabsVisible);
+        const plainHeight = flyout.implicitHeight;
+
+        // The tabs take their own room instead of squeezing the classification.
+        const tabs = [
+            { championship: "Formula1", label: "F1", tooltip: "Show Formula 1 timing", accent: "#FF1E00", finished: false, selected: false },
+            { championship: "NascarCup", label: "NASCAR", tooltip: "Show NASCAR Cup Series final classification", accent: "#1F3B73", finished: true, selected: true }
+        ];
+        client.flyoutState = Object.assign({}, state, { feeds: tabs, selectedFeed: "NascarCup" });
+        verify(flyout.feedTabsVisible);
+        tryVerify(function() { return flyout.implicitHeight === plainHeight + 32; }, 1000);
+
+        // The schedule has nothing to switch between, whatever the service sends with it.
+        client.flyoutState = Object.assign({}, state, { mode: "schedule", feeds: tabs });
+        verify(!flyout.feedTabsVisible);
+        client.flyoutState = originalState;
+
+        // Pinning is a service command, and a pinned flyout refuses to follow the rotation.
+        let pinned = null, auto = null, unpinned = null;
+        client.command("flyoutPin", "true", result => { pinned = result; });
+        tryVerify(function() { return pinned !== null; }, 3000);
+        verify(pinned.ok);
+        client.command("flyoutFeed", "auto", result => { auto = result; });
+        tryVerify(function() { return auto !== null; }, 3000);
+        verify(!auto.ok);
+        client.command("flyoutPin", "false", result => { unpinned = result; });
+        tryVerify(function() { return unpinned !== null; }, 3000);
+        verify(unpinned.ok);
+    }
+
     function test_settings_and_commands() {
         let commandResult = null;
         client.command("pause", "", result => { commandResult = result; });

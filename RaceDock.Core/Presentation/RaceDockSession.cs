@@ -48,8 +48,16 @@ public sealed class RaceDockSession : IAsyncDisposable
     private readonly object _stateGate = new();
     private readonly object _renderGate = new();
     private readonly Dictionary<Championship, TimingSnapshot> _latestSnapshots = [];
+    /// <summary>The last live classification of every feed, so the flyout can show one the widget is not on.</summary>
+    private readonly Dictionary<Championship, TimingSnapshot> _feedSnapshots = [];
+    /// <summary>What the flyout follows. Guarded, like the feed state around it, by <see cref="_renderGate"/>.</summary>
+    private readonly FeedSelection _selection = new();
     private readonly Dictionary<string, DateTimeOffset> _recentFailures = [];
     private static readonly TimeSpan FailureRepeatWindow = TimeSpan.FromSeconds(1);
+    /// <summary>The championships the source can show, or null when the source has no directory.</summary>
+    private IReadOnlyList<LiveFeedStatus>? _liveFeeds;
+    private TimingSnapshot? _overlaySnapshot;
+    private bool _flyoutPinned;
     private NascarFeed? _nascarFeed;
     private FeedEndpoints _feedEndpoints = FeedEndpoints.Live;
     private IReadOnlySet<Championship>? _feedServerChampionships;
@@ -130,7 +138,7 @@ public sealed class RaceDockSession : IAsyncDisposable
     }
 
     public Task SetTestModeAsync(bool enabled) =>
-        SwitchSourceAsync(enabled ? TimingSourceMode.Scenario : TimingSourceMode.Live);
+        SwitchSourceAsync(enabled ? TimingSourceMode.Scenario : TimingSourceMode.Live, resetSelection: true);
 
     /// <summary>
     /// Points every live adapter at a local feed server and enables the championships that server advertises. Call it
@@ -167,12 +175,12 @@ public sealed class RaceDockSession : IAsyncDisposable
         try
         {
             var replay = await FeedDumpReplayLoader.CreateAsync(fullPath, _clock, _lifetime.Token);
-            await SwitchSourceCoreAsync(TimingSourceMode.ArchiveReplay, replay);
+            await SwitchSourceCoreAsync(TimingSourceMode.ArchiveReplay, replay, resetSelection: true);
         }
         finally { _sourceSwitch.Release(); }
     }
 
-    public Task ReturnToLiveAsync() => SwitchSourceAsync(TimingSourceMode.Live);
+    public Task ReturnToLiveAsync() => SwitchSourceAsync(TimingSourceMode.Live, resetSelection: true);
 
     public async Task ApplySettingsAsync(UserSettings settings)
     {
@@ -183,10 +191,15 @@ public sealed class RaceDockSession : IAsyncDisposable
         _settings = normalized;
         // Hiding the championship that is on track must clear it immediately: no new snapshot is
         // guaranteed to arrive for a paused replay, and a stale classification would ignore the setting.
-        if (_currentSnapshot is { } current && !IsShown(current.Championship))
+        lock (_renderGate)
         {
-            _currentSnapshot = null;
-            Interlocked.Exchange(ref _pending, null);
+            if (_currentSnapshot is { } current && !IsShown(current.Championship))
+            {
+                _currentSnapshot = null;
+                Interlocked.Exchange(ref _pending, null);
+            }
+            if (_overlaySnapshot is { } overlay && !IsShown(overlay.Championship)) _overlaySnapshot = null;
+            if (_selection.PinnedChampionship is { } held && !IsShown(held)) ReleaseSelection();
         }
         if (restartFeeds) _upcoming = [];
         MarkDirty();
@@ -237,6 +250,12 @@ public sealed class RaceDockSession : IAsyncDisposable
                 case "live":
                     await ReturnToLiveAsync();
                     break;
+                case "flyoutfeed":
+                    if (SelectFlyoutFeed(argument) is { } feedError) return Error(feedError);
+                    break;
+                case "flyoutpin":
+                    if (PinFlyout(argument) is { } pinError) return Error(pinError);
+                    break;
                 case "refreshschedule":
                 case "refresh":
                     await RefreshScheduleAsync();
@@ -267,7 +286,75 @@ public sealed class RaceDockSession : IAsyncDisposable
     private static string Error(string message) =>
         RaceDockJson.Serialize(new { ok = false, error = message });
 
-    private async Task SwitchSourceAsync(TimingSourceMode mode, bool force = false)
+    /// <summary>
+    /// Holds the flyout on one championship, or returns it to the rotation for "auto". A pinned flyout is always on a
+    /// chosen feed, so it has no way back to the rotation until it is unpinned.
+    /// </summary>
+    private string? SelectFlyoutFeed(string? argument)
+    {
+        lock (_renderGate)
+        {
+            if (string.IsNullOrWhiteSpace(argument) || argument.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_flyoutPinned) return "A pinned flyout does not follow the rotation.";
+                ReleaseSelection();
+                return null;
+            }
+            if (!TryParseChampionship(argument, out var championship)) return $"Unknown championship '{argument}'.";
+            _selection.Freeze(championship);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Pins the flyout on what it is showing ("true"), or on a named championship so a front end can restore its
+    /// overlay after the service restarts. "false" unpins it and follows the rotation again.
+    /// </summary>
+    private string? PinFlyout(string? argument)
+    {
+        lock (_renderGate)
+        {
+            if (string.Equals(argument, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                _flyoutPinned = false;
+                ReleaseSelection();
+                return null;
+            }
+            if (TryParseChampionship(argument, out var championship)) _selection.Freeze(championship);
+            else if (!string.IsNullOrWhiteSpace(argument) && !string.Equals(argument, "true", StringComparison.OrdinalIgnoreCase))
+                return $"Unknown championship '{argument}'.";
+            else if (_selection.IsFollowingRotation) _selection.Freeze(OverlaySnapshot()?.Championship);
+            _flyoutPinned = true;
+            return null;
+        }
+    }
+
+    private static bool TryParseChampionship(string? value, out Championship championship) =>
+        Enum.TryParse(value, ignoreCase: true, out championship) &&
+        Enum.IsDefined(championship) && championship != Championship.Unknown;
+
+    /// <summary>Drops a held feed. A flyout that is still pinned then holds the next classification it is offered.</summary>
+    private void ReleaseSelection()
+    {
+        _selection.FollowRotation();
+        if (_flyoutPinned) _selection.Freeze(null);
+        _overlaySnapshot = null;
+    }
+
+    /// <summary>
+    /// The classification the flyout draws, or null for the schedule. While it follows the rotation that is the
+    /// widget's own snapshot; a held flyout reads its feed directly and keeps the last classification it had.
+    /// </summary>
+    private TimingSnapshot? OverlaySnapshot()
+    {
+        if (_selection.IsFollowingRotation) return _overlaySnapshot = _currentSnapshot;
+        if (_currentSnapshot is { } current && _selection.TryAccept(current)) _overlaySnapshot = current;
+        if (_selection.PinnedChampionship is { } held && _feedSnapshots.TryGetValue(held, out var latest))
+            _overlaySnapshot = latest;
+        return _overlaySnapshot is { } overlay && overlay.Championship == _selection.PinnedChampionship ? overlay : null;
+    }
+
+    private async Task SwitchSourceAsync(TimingSourceMode mode, bool force = false, bool resetSelection = false)
     {
         if (_disposed) return;
         await _sourceSwitch.WaitAsync(_lifetime.Token);
@@ -278,7 +365,7 @@ public sealed class RaceDockSession : IAsyncDisposable
             var candidate = mode == TimingSourceMode.Scenario
                 ? new ScenarioTimingSource(_processor, _clock)
                 : CreateLiveSource();
-            await SwitchSourceCoreAsync(mode, candidate);
+            await SwitchSourceCoreAsync(mode, candidate, resetSelection);
         }
         finally { _sourceSwitch.Release(); }
     }
@@ -305,7 +392,7 @@ public sealed class RaceDockSession : IAsyncDisposable
             TimeSpan.FromSeconds(_settings.RotationSeconds),
             TimeSpan.FromMinutes(_settings.CompletedSessionRetentionMinutes));
 
-    private async Task SwitchSourceCoreAsync(TimingSourceMode mode, ILiveTimingSource candidate)
+    private async Task SwitchSourceCoreAsync(TimingSourceMode mode, ILiveTimingSource candidate, bool resetSelection = false)
     {
         if (_source is not null)
         {
@@ -313,9 +400,15 @@ public sealed class RaceDockSession : IAsyncDisposable
             await _source.DisposeAsync();
             _source = null;
         }
-        _latestSnapshots.Clear();
-        Interlocked.Exchange(ref _pending, null);
-        _currentSnapshot = null;
+        lock (_renderGate)
+        {
+            _latestSnapshots.Clear();
+            _feedSnapshots.Clear();
+            _liveFeeds = null;
+            Interlocked.Exchange(ref _pending, null);
+            _currentSnapshot = null;
+            if (resetSelection) ReleaseSelection();
+        }
         _alerts.Clear();
         _processor.ProcessInitial(new JsonObject());
         _snapshotLogged = false;
@@ -383,6 +476,9 @@ public sealed class RaceDockSession : IAsyncDisposable
         source.DeltaReceived += OnDelta;
         source.ConnectionChanged += OnConnection;
         source.Failed += OnFailure;
+        if (source is not ILiveFeedDirectory directory) return;
+        directory.FeedSnapshotReceived += OnFeedSnapshot;
+        directory.LiveFeedsChanged += OnLiveFeedsChanged;
     }
 
     private void Detach(ILiveTimingSource source)
@@ -391,6 +487,40 @@ public sealed class RaceDockSession : IAsyncDisposable
         source.DeltaReceived -= OnDelta;
         source.ConnectionChanged -= OnConnection;
         source.Failed -= OnFailure;
+        if (source is not ILiveFeedDirectory directory) return;
+        directory.FeedSnapshotReceived -= OnFeedSnapshot;
+        directory.LiveFeedsChanged -= OnLiveFeedsChanged;
+    }
+
+    /// <summary>
+    /// Reads every feed, not only the one the rotation selected. An ended snapshot leaves the last live
+    /// classification in place, mirroring the composite's retention window.
+    /// </summary>
+    private void OnFeedSnapshot(TimingSnapshot snapshot)
+    {
+        if (snapshot.Championship == Championship.Unknown) return;
+        lock (_renderGate)
+        {
+            UpdateTimingStatuses(snapshot);
+            if (snapshot.Lifecycle == SessionLifecycle.Live) _feedSnapshots[snapshot.Championship] = snapshot;
+            else if (snapshot.Lifecycle == SessionLifecycle.OffSession) _feedSnapshots.Remove(snapshot.Championship);
+            if (_selection.PinnedChampionship == snapshot.Championship) MarkDirty();
+        }
+    }
+
+    private void OnLiveFeedsChanged(IReadOnlyList<LiveFeedStatus> feeds)
+    {
+        lock (_renderGate)
+        {
+            _liveFeeds = feeds;
+            var live = feeds.Select(feed => feed.Championship).ToHashSet();
+            // A championship leaves the directory when its retention window closes, so its session is over here too.
+            foreach (var championship in _feedSnapshots.Keys.Where(championship => !live.Contains(championship)).ToList())
+                _feedSnapshots.Remove(championship);
+            foreach (var championship in _latestSnapshots.Keys.Where(championship => !live.Contains(championship)).ToList())
+                _latestSnapshots.Remove(championship);
+        }
+        MarkDirty();
     }
 
     private void OnSnapshot(TimingSnapshot snapshot)
@@ -586,12 +716,25 @@ public sealed class RaceDockSession : IAsyncDisposable
         if (_disposed) return;
         var now = _clock.UtcNow;
         var viewMode = !TestMode ? "live" : _source is ScenarioTimingSource ? "scenario" : "archive";
-        lock (_stateGate)
+        lock (_renderGate)
         {
-            _widget = RaceDockPresentationBuilder.BuildWidget(
+            var overlay = OverlaySnapshot();
+            var selected = _selection.PinnedChampionship;
+            var widget = RaceDockPresentationBuilder.BuildWidget(
                 _currentSnapshot, _settings, _upcoming, _alerts.Current, now, _timeZone, TestMode, viewMode);
-            _flyout = RaceDockPresentationBuilder.BuildFlyout(
-                _currentSnapshot, _settings, _upcoming, _alerts.Current, now, _timeZone, viewMode);
+            var flyout = RaceDockPresentationBuilder.BuildFlyout(
+                overlay, _settings, _upcoming, _alerts.Current, now, _timeZone, viewMode) with
+            {
+                Pinned = _flyoutPinned,
+                SelectedFeed = selected?.ToString(),
+                AllowAutoFeed = !_flyoutPinned,
+                Feeds = RaceDockPresentationBuilder.BuildFeedTabs(_liveFeeds, selected, overlay?.Championship, _flyoutPinned)
+            };
+            lock (_stateGate)
+            {
+                _widget = widget;
+                _flyout = flyout;
+            }
         }
         RequestStateChanged();
     }

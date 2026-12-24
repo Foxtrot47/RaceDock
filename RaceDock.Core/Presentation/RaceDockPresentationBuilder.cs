@@ -542,6 +542,34 @@ public static class RaceDockPresentationBuilder
         _ => "YELLOW FLAG"
     };
 
+    /// <summary>
+    /// The live-feed tabs. The strip follows the panel as well as the directory: a feed the directory has dropped
+    /// keeps its tab, and reads as finished, while its classification stays on screen. Without a directory (a replay
+    /// or the scenario) there is nothing to switch between.
+    /// </summary>
+    public static IReadOnlyList<RaceDockFeedTab> BuildFeedTabs(
+        IReadOnlyList<LiveFeedStatus>? directory,
+        Championship? selected,
+        Championship? onScreen,
+        bool pinned)
+    {
+        // The anchored flyout offers a choice only when there is one; a pinned panel always shows what it is on.
+        if (directory is null || onScreen is null || (directory.Count < 2 && !pinned)) return [];
+        var feeds = directory.ToList();
+        foreach (var shown in new[] { selected, onScreen })
+            if (shown is { } championship and not Championship.Unknown && feeds.All(feed => feed.Championship != championship))
+                feeds.Add(new LiveFeedStatus(championship, Retained: true));
+        return [.. feeds.Select(feed => new RaceDockFeedTab
+        {
+            Championship = feed.Championship.ToString(),
+            Label = ChampionshipDisplay.ShortName(feed.Championship),
+            Tooltip = $"Show {ChampionshipDisplay.FullName(feed.Championship)} {(feed.Retained ? "final classification" : "timing")}",
+            Accent = ChampionshipAccent(feed.Championship),
+            Finished = feed.Retained,
+            Selected = feed.Championship == selected
+        })];
+    }
+
     private static bool IsLive(TimingSnapshot? snapshot) =>
         snapshot is not null &&
         snapshot.Competitors.Count > 0 &&

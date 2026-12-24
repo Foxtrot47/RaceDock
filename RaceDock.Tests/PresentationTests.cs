@@ -322,6 +322,27 @@ internal static class PresentationTests
         Equal("rb-dark.svg", ManufacturerLogos.Resolve("Racing Bulls")?.DarkAsset);
     }
 
+    public static void FeedTabsFollowTheDirectoryAndThePanel()
+    {
+        LiveFeedStatus[] feeds = [new(Championship.Formula1, false), new(Championship.WorldEnduranceChampionship, true)];
+        var tabs = RaceDockPresentationBuilder.BuildFeedTabs(feeds, Championship.Formula1, Championship.Formula1, pinned: false);
+        Equal("F1,WEC", string.Join(',', tabs.Select(tab => tab.Label)));
+        True(tabs[0].Selected);
+        False(tabs[1].Selected);
+        True(tabs[1].Finished);
+
+        // One series is no choice, unless the panel is pinned: a pinned panel always names what it is on.
+        Equal(0, RaceDockPresentationBuilder.BuildFeedTabs(feeds[..1], null, Championship.Formula1, pinned: false).Count);
+        Equal(1, RaceDockPresentationBuilder.BuildFeedTabs(feeds[..1], null, Championship.Formula1, pinned: true).Count);
+        // A held feed the directory has dropped keeps its tab, as finished, while it is still on screen.
+        var dropped = RaceDockPresentationBuilder.BuildFeedTabs(feeds[1..], Championship.Formula1, Championship.Formula1, pinned: true);
+        Equal(2, dropped.Count);
+        True(dropped[1] is { Label: "F1", Finished: true, Selected: true });
+        // A replay has no directory, and the schedule has no classification to switch.
+        Equal(0, RaceDockPresentationBuilder.BuildFeedTabs(null, null, Championship.Formula1, pinned: true).Count);
+        Equal(0, RaceDockPresentationBuilder.BuildFeedTabs(feeds, null, null, pinned: false).Count);
+    }
+
     /// <summary>
     /// The Plasma package keeps its own catalog, pages, and artwork, and none of them fail to build when Core gains a
     /// championship or a logo. This is what notices.

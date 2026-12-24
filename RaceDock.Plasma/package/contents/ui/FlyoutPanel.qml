@@ -26,6 +26,9 @@ Item {
     signal configureRequested()
 
     readonly property int tableHeaderHeight: 24
+    /// The feed tabs belong to a classification; the schedule has nothing to switch between.
+    readonly property bool feedTabsVisible: state.mode === "live" && (state.feeds || []).length > 0
+    readonly property real feedTabsHeight: feedTabsVisible ? feedTabs.implicitHeight + 6 : 0
     readonly property real rowHeight: 50
     readonly property real frameHorizontalMargins: pinned
         ? plasmaFrame.margins.left + plasmaFrame.margins.right : 0
@@ -42,7 +45,7 @@ Item {
         // Account for the QML frame/header and the larger live rows while preserving the WinUI
         // limit of twelve visible rows before scrolling.
         : Math.max(230, (state.height || 420) - 7 + Math.min(12, (state.rows || []).length) * 8)
-            + frameVerticalMargins
+            + feedTabsHeight + frameVerticalMargins
 
     focus: true
     Keys.onEscapePressed: function (event) {
@@ -256,6 +259,21 @@ Item {
                     Accessible.name: panel.pinned ? "Close the classification window" : "Close the classification"
                     onClicked: panel.closeRequested()
                 }
+            }
+        }
+
+        FeedTabs {
+            id: feedTabs
+            Layout.fillWidth: true
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
+            Layout.bottomMargin: 6
+            visible: panel.feedTabsVisible
+            feeds: panel.state.feeds || []
+            selectedFeed: panel.state.selectedFeed || ""
+            allowAuto: panel.state.allowAutoFeed !== false
+            onFeedRequested: function (championship) {
+                panel.client.command("flyoutFeed", championship || "auto", () => panel.client.refreshFlyout());
             }
         }
 
