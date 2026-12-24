@@ -55,13 +55,19 @@ dotnet publish "$repo_root/RaceDock.Linux/RaceDock.Linux.csproj" \
 
 echo "Installing to $install_root…"
 mkdir -p "$install_root" "$bin_home"
-# D-Bus activation leaves an existing service process running across package upgrades. Stop only
-# the installed sidecar before replacing its executable so the next D-Bus request starts the new
-# build and exposes the updated presentation JSON contract.
+# Replace only the published files so a stale DLL from an older build cannot linger.
+find "$install_root" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+cp -a "$publish_dir/." "$install_root/"
+install -m 755 "$repo_root/scripts/linux/racedock-service" "$bin_home/racedock-service"
+
+# D-Bus activation leaves an existing service process running across package upgrades. Stop the
+# installed sidecar only once the new files are in place: the applet polls every second, so stopping
+# it first lets D-Bus start the old build again. Replaced executables read as "<path> (deleted)".
 for process in /proc/[0-9]*; do
     [ -d "$process" ] || continue
     pid="${process##*/}"
-    executable="$(readlink -f "$process/exe" 2>/dev/null || true)"
+    executable="$(readlink "$process/exe" 2>/dev/null || true)"
+    executable="${executable% (deleted)}"
     command_line="$(tr '\0' ' ' < "$process/cmdline" 2>/dev/null || true)"
     if [ "$executable" = "$install_root/racedock-service" ] \
         || [[ "$command_line" == *"$install_root/racedock-service.dll"* ]]; then
@@ -73,10 +79,6 @@ for process in /proc/[0-9]*; do
         done
     fi
 done
-# Replace only the published files so a stale DLL from an older build cannot linger.
-find "$install_root" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-cp -a "$publish_dir/." "$install_root/"
-install -m 755 "$repo_root/scripts/linux/racedock-service" "$bin_home/racedock-service"
 
 mkdir -p "$data_home/dbus-1/services"
 activation_file="$data_home/dbus-1/services/$service_name.service"
