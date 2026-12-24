@@ -18,9 +18,8 @@
 // panel-single-row.png, panel-single-row-yellow.png, flyout.png, flyout-yellow.png,
 // flyout-sectors.png, flyout-scrolled.png (long classifications only), config-general.png,
 // config-championships.png, config-championships-wec.png, config-testing.png. This lives outside
-// contents/, so the package does not ship it. The offscreen platform has no Breeze style, so colours
-// come from Kirigami's fallback theme; the captures verify layout and content, not the exact Plasma
-// palette.
+// contents/, so the package does not ship it. The offscreen platform has no Breeze style, so the harness
+// sets Breeze's text and background colours itself; controls still use the fallback style.
 import QtQuick
 import QtTest
 import org.kde.kirigami as Kirigami
@@ -36,14 +35,24 @@ TestCase {
         id: client
     }
 
+    /// The offscreen platform has no colour scheme, so the captures pin Breeze's. Set it to false for
+    /// Breeze Light.
+    property bool dark: true
+
     Column {
         spacing: 12
+
+        Kirigami.Theme.inherit: false
+        Kirigami.Theme.textColor: parent.dark ? "#fcfcfc" : "#232629"
+        Kirigami.Theme.disabledTextColor: parent.dark ? "#a1a9b1" : "#707d8a"
+        Kirigami.Theme.backgroundColor: parent.dark ? "#202326" : "#eff0f1"
+        Kirigami.Theme.highlightColor: "#3daee9"
 
         Rectangle {
             id: panelFrame
             width: strip.width + 24
             height: strip.height + 16
-            color: "#232629"
+            color: Kirigami.Theme.backgroundColor
 
             CompactWidget {
                 id: strip
@@ -58,7 +67,7 @@ TestCase {
             id: flyoutFrame
             width: flyout.width + 24
             height: flyout.height + 24
-            color: "#1b1e20"
+            color: Kirigami.Theme.backgroundColor
 
             FlyoutPanel {
                 id: flyout
