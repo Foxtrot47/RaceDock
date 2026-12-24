@@ -19,6 +19,7 @@ public sealed class RaceDockSession : IAsyncDisposable
         new(Championship.Formula1, "F1", owner => new F1LiveTimingSource(owner._processor, owner._clock, owner._feedEndpoints.Formula1WebSocket)),
         new(Championship.Formula2, "F2", owner => new F2LiveTimingSource(owner._clock, owner._alerts, "F2", owner._feedEndpoints.Formula2Base)),
         new(Championship.Formula3, "F3", owner => new F2LiveTimingSource(owner._clock, owner._alerts, "F3", owner._feedEndpoints.Formula3Base)),
+        new(Championship.F1Academy, "F1 Academy", owner => new F2LiveTimingSource(owner._clock, owner._alerts, "F1 Academy", owner._feedEndpoints.F1AcademyBase)),
         new(Championship.MotoGp, "MotoGP", owner => new MotoGpLiveTimingSource(owner._clock, owner._alerts, Championship.MotoGp)),
         new(Championship.Moto2, "Moto2", owner => new MotoGpLiveTimingSource(owner._clock, owner._alerts, Championship.Moto2)),
         new(Championship.Moto3, "Moto3", owner => new MotoGpLiveTimingSource(owner._clock, owner._alerts, Championship.Moto3)),
@@ -30,7 +31,10 @@ public sealed class RaceDockSession : IAsyncDisposable
         new(Championship.Imsa, "IMSA", owner => new ImsaLiveTimingSource(owner._clock, owner._alerts)),
         new(Championship.FormulaE, "Formula E", owner => new FormulaELiveTimingSource(owner._clock, owner._alerts)),
         new(Championship.Dtm, "DTM", owner => new DtmLiveTimingSource(owner._clock, owner._alerts)),
-        new(Championship.IndyCar, "INDYCAR", owner => new IndyCarLiveTimingSource(owner._clock, owner._alerts))
+        new(Championship.IndyCar, "INDYCAR", owner => new IndyCarLiveTimingSource(owner._clock, owner._alerts)),
+        new(Championship.NascarCup, "NASCAR Cup", owner => new NascarLiveTimingSource(owner.NascarFeedSource(), NascarSeries.Cup, owner._clock, owner._alerts)),
+        new(Championship.NascarXfinity, "NASCAR Xfinity", owner => new NascarLiveTimingSource(owner.NascarFeedSource(), NascarSeries.Xfinity, owner._clock, owner._alerts)),
+        new(Championship.NascarTrucks, "NASCAR Trucks", owner => new NascarLiveTimingSource(owner.NascarFeedSource(), NascarSeries.Trucks, owner._clock, owner._alerts)),
     ];
 
     private readonly IClock _clock;
@@ -44,6 +48,9 @@ public sealed class RaceDockSession : IAsyncDisposable
     private readonly object _stateGate = new();
     private readonly object _renderGate = new();
     private readonly Dictionary<Championship, TimingSnapshot> _latestSnapshots = [];
+    private readonly Dictionary<string, DateTimeOffset> _recentFailures = [];
+    private static readonly TimeSpan FailureRepeatWindow = TimeSpan.FromSeconds(1);
+    private NascarFeed? _nascarFeed;
     private FeedEndpoints _feedEndpoints = FeedEndpoints.Live;
     private IReadOnlySet<Championship>? _feedServerChampionships;
     private ILiveTimingSource? _source;
@@ -276,6 +283,9 @@ public sealed class RaceDockSession : IAsyncDisposable
         finally { _sourceSwitch.Release(); }
     }
 
+    /// <summary>The one NASCAR request scheduler, created against whichever endpoint the session configured.</summary>
+    private NascarFeed NascarFeedSource() => _nascarFeed ??= new(_clock, apiBase: _feedEndpoints.NascarBase);
+
     /// <summary>A feed-server session tests the streams the server advertises, so it shows them even when hidden.</summary>
     private bool IsShown(Championship championship) =>
         championship == Championship.Unknown || _feedServerChampionships is not null || _settings.IsChampionshipVisible(championship);
@@ -408,7 +418,22 @@ public sealed class RaceDockSession : IAsyncDisposable
     }
 
     private void OnConnection(ConnectionState state) => AppLog.Info("Session", $"Connection: {state}");
-    private void OnFailure(FeedFailure failure) => AppLog.Warning("Feed", failure.Message, failure.Exception);
+
+    /// <summary>
+    /// One shared failure reaches the session once per subscribed source, so an identical message inside the repeat
+    /// window is logged once. Each source still resets its own session and connection state.
+    /// </summary>
+    private void OnFailure(FeedFailure failure)
+    {
+        var now = _clock.UtcNow;
+        lock (_recentFailures)
+        {
+            foreach (var stale in _recentFailures.Where(pair => now - pair.Value >= FailureRepeatWindow).Select(pair => pair.Key).ToList())
+                _recentFailures.Remove(stale);
+            if (!_recentFailures.TryAdd(failure.Message, now)) return;
+        }
+        AppLog.Warning("Feed", failure.Message, failure.Exception);
+    }
 
     private async Task RenderLoopAsync()
     {
@@ -635,6 +660,7 @@ public sealed class RaceDockSession : IAsyncDisposable
         }
         finally { _sourceSwitch.Release(); }
         _schedule.Dispose();
+        _nascarFeed?.Dispose();
         _sourceSwitch.Dispose();
         _lifetime.Dispose();
     }

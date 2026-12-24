@@ -129,7 +129,7 @@ public static class RaceDockPresentationBuilder
         var endurance = IsEndurance(snapshot.Championship);
         var lapTimeMode = ChampionshipDisplay.LapTimeModeFor(snapshot);
         var splitPoints = snapshot.StageSplitPoints ?? [];
-        var columns = BuildColumns(display, splitPoints.Count, rally, endurance, lapTimeMode);
+        var columns = BuildColumns(display, splitPoints.Count, rally, endurance, IsNascar(snapshot.Championship), lapTimeMode);
         var rows = BuildRows(snapshot, display, columns, rally, endurance, lapTimeMode);
         var driverWidth = DriverColumnWidth(snapshot, display);
         var width = 42 + driverWidth + columns.Where(column => column.Visible).Sum(column => column.Width) + 26;
@@ -139,7 +139,8 @@ public static class RaceDockPresentationBuilder
         {
             Mode = "live",
             ViewMode = viewMode ?? "live",
-            Title = string.IsNullOrWhiteSpace(snapshot.Meeting) ? "Live classification" : ChampionshipDisplay.FullEvent(snapshot),
+            Title = (string.IsNullOrWhiteSpace(snapshot.Meeting) ? "Live classification" : ChampionshipDisplay.FullEvent(snapshot)) +
+                (snapshot.StageNumber is > 0 and var stage ? $" · Stage {stage}" : ""),
             Championship = snapshot.Championship.ToString(),
             ChampionshipShort = ChampionshipDisplay.ShortName(snapshot.Championship),
             ChampionshipName = ChampionshipDisplay.FullName(snapshot.Championship),
@@ -174,6 +175,7 @@ public static class RaceDockPresentationBuilder
         int splitCount,
         bool rally,
         bool endurance,
+        bool playoff,
         LapTimeMode lapTimeMode)
     {
         var columns = new List<RaceDockColumn>();
@@ -187,8 +189,8 @@ public static class RaceDockPresentationBuilder
                 FlyoutColumn.LapTime => (rally ? "TIME" : lapTimeMode == LapTimeMode.LastLap ? "LAST" : "BEST", "left", 78d),
                 FlyoutColumn.Sectors => ("S1  S2  S3", "center", 210d),
                 FlyoutColumn.Splits => ("SPLITS", "center", Math.Max(70, splitCount * 70d)),
-                FlyoutColumn.Tyre => ("TYRES", "center", 60d),
-                FlyoutColumn.Category => (rally || endurance ? "CLASS" : "LAP", "center", 58d),
+                FlyoutColumn.Tyre => ("TIRES", "center", 60d),
+                FlyoutColumn.Category => (rally || endurance ? "CLASS" : playoff ? "PO" : "LAP", "center", 58d),
                 FlyoutColumn.Status => ("STATUS", "center", 64d),
                 FlyoutColumn.Energy => ("ENERGY", "center", 72d),
                 _ => (column.ToString().ToUpperInvariant(), "left", 64d)
@@ -244,7 +246,8 @@ public static class RaceDockPresentationBuilder
             PositionLabel = standing.PositionLabel ?? standing.Position.ToString(CultureInfo.InvariantCulture),
             Code = standing.Code,
             Name = ChampionshipDisplay.FlyoutDriverName(snapshot.Championship, standing),
-            Team = standing.Team,
+            // A series that hides its team line sends none, so every front end honours the setting.
+            Team = display.FlyoutShowTeamNames ? standing.Team : "",
             ManufacturerLogo = logo?.Asset,
             ManufacturerLogoDark = logo?.DarkAsset,
             ManufacturerLogoColor = logo?.Color ?? "#FFFFFF",
@@ -253,7 +256,9 @@ public static class RaceDockPresentationBuilder
             Interval = visible.Contains("interval") ? (standing.Position == 1 ? "LEADER" : standing.IntervalToPositionAhead ?? "—") : null,
             LapTime = visible.Contains("lapTime") ? lapTime ?? "—" : null,
             Category = visible.Contains("category")
-                ? endurance || rally ? ChampionshipDisplay.CompactCategory(snapshot.Championship, standing.Category) : standing.Lap.ToString(CultureInfo.InvariantCulture)
+                ? endurance || rally ? ChampionshipDisplay.CompactCategory(snapshot.Championship, standing.Category)
+                    : IsNascar(snapshot.Championship) ? standing.IsPlayoffEligible == true ? "PO" : "—"
+                    : standing.Lap.ToString(CultureInfo.InvariantCulture)
                 : null,
             Lap = standing.Lap,
             PositionColorStart = start,
@@ -353,6 +358,8 @@ public static class RaceDockPresentationBuilder
             { InPit: true } => ("PIT", "information", "#4D2184BC"),
             { StatusLabel: "RUN" } => ("RUN", "information", "#4D2184BC"),
             { StatusLabel: "OUT" } => ("OUT", "information", "#4D2184BC"),
+            // NASCAR's damaged-vehicle policy: the car is behind the wall for repairs, not running.
+            { StatusLabel: "DVP" } => ("DVP", "critical", "#59C72D46"),
             { StatusLabel: "FIN" } => ("FIN", "success", "#481E8A58"),
             { StatusLabel: "N/S" } => ("N/S", "neutral", "#4D5C606A"),
             { StatusLabel: "N/C" } => ("N/C", "neutral", "#4D5C606A"),
@@ -554,10 +561,7 @@ public static class RaceDockPresentationBuilder
         if (!string.IsNullOrWhiteSpace(snapshot.TimeRemaining))
         {
             var endurance = IsEndurance(snapshot.Championship);
-            var timedSession = endurance ||
-                snapshot.Session.Contains("Practice", StringComparison.OrdinalIgnoreCase) ||
-                snapshot.Session.Contains("Qualifying", StringComparison.OrdinalIgnoreCase);
-            if (timedSession)
+            if (IsTimedSession(snapshot))
             {
                 if (endurance && snapshot.CurrentLap > 0)
                     return $"Lap {snapshot.CurrentLap} · {snapshot.TimeRemaining} remaining";
@@ -566,9 +570,19 @@ public static class RaceDockPresentationBuilder
             if (snapshot.TotalLaps is null && snapshot.CurrentLap > 0)
                 return $"Lap {snapshot.CurrentLap} · {snapshot.TimeRemaining} remaining";
         }
-        return $"Lap {snapshot.CurrentLap}/{snapshot.TotalLaps?.ToString(CultureInfo.InvariantCulture) ?? "—"}";
+        if (snapshot.TotalLaps is > 0) return $"Lap {snapshot.CurrentLap}/{snapshot.TotalLaps}";
+        // A timed session without a lap target or a countdown has no progress to report, so the line carries the
+        // session and circuit alone.
+        return IsTimedSession(snapshot) || snapshot.CurrentLap <= 0 ? "" : $"Lap {snapshot.CurrentLap}";
     }
 
+    private static bool IsTimedSession(TimingSnapshot snapshot) =>
+        IsEndurance(snapshot.Championship) ||
+        snapshot.Session.Contains("Practice", StringComparison.OrdinalIgnoreCase) ||
+        snapshot.Session.Contains("Qualifying", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsNascar(Championship championship) => championship is
+        Championship.NascarCup or Championship.NascarXfinity or Championship.NascarTrucks;
     private static string TrackLabel(TrackCondition condition) => condition switch
     {
         TrackCondition.Yellow => "YELLOW",
@@ -609,6 +623,7 @@ public static class RaceDockPresentationBuilder
         Championship.Formula1 => "#E10A0A",
         Championship.Formula2 => "#125FA9",
         Championship.Formula3 => "#A61652",
+        Championship.F1Academy => "#E85D9E",
         Championship.FormulaE => "#00677A",
         Championship.MotoGp => "#BE2432",
         Championship.Moto2 => "#8E481D",
@@ -621,6 +636,9 @@ public static class RaceDockPresentationBuilder
         Championship.Imsa => "#22589C",
         Championship.Dtm => "#755B00",
         Championship.IndyCar => "#A43621",
+        Championship.NascarCup => "#1F3B73",
+        Championship.NascarXfinity => "#C42F2F",
+        Championship.NascarTrucks => "#D08A1A",
         _ => "#7E8798"
     };
 

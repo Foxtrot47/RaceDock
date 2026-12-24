@@ -281,6 +281,26 @@ internal static class PresentationTests
             snapshot, Settings(), [], Alert(AlertKind.FastestLap), Now, Utc, testMode: false).Alert!.Kind);
     }
 
+    public static void NascarRowsFollowTheWindowsColumns()
+    {
+        var snapshot = Snapshot(Championship.NascarCup,
+            Standing(1, "LAR") with { CarNumber = "5", Team = "Sponsor", IsPlayoffEligible = true },
+            Standing(2, "BYR") with { CarNumber = "24", Team = "Sponsor", IsPlayoffEligible = null, StatusLabel = "DVP" })
+            with { StageNumber = 2 };
+
+        var flyout = Flyout(snapshot, Settings());
+        Equal("PO", flyout.Columns.Single(column => column.Key == "category").Label);
+        Equal("PO", flyout.Rows[0].Category);
+        Equal("—", flyout.Rows[1].Category);
+        Equal("DVP", flyout.Rows[1].Status!.Text);
+        True(flyout.Title.EndsWith(" · Stage 2", StringComparison.Ordinal));
+        // The feed's only team-like field is a sponsor, so the profile hides it and the row carries none.
+        Equal("", flyout.Rows[0].Team);
+
+        // Practice publishes neither a lap target nor a clock, so nothing is invented for the header line.
+        Equal("", Flyout(snapshot with { Session = "Practice", TotalLaps = null }, Settings()).Progress);
+    }
+
     public static void ChampionshipDecidesWhichMarkIdentifiesAnEntry()
     {
         var chevrolet = Standing(1, "PAL") with { Team = "No Such Team", Manufacturer = "Chevrolet" };
@@ -293,6 +313,44 @@ internal static class PresentationTests
         Equal("prema.png", ManufacturerLogos.ResolveForStanding(prema, Championship.Formula2)?.Asset);
         Equal<string?>(null, ManufacturerLogos.ResolveForStanding(prema, Championship.F1Academy)?.Asset);
         Equal("rb-dark.svg", ManufacturerLogos.Resolve("Racing Bulls")?.DarkAsset);
+    }
+
+    /// <summary>
+    /// The Plasma package keeps its own catalog, pages, and artwork, and none of them fail to build when Core gains a
+    /// championship or a logo. This is what notices.
+    /// </summary>
+    public static void PlasmaPackageCoversEveryChampionshipAndLogo()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "RaceDock.Plasma"))) root = root.Parent;
+        True(root is not null);
+        var contents = Path.Combine(root!.FullName, "RaceDock.Plasma", "package", "contents");
+        var ui = Path.Combine(contents, "ui");
+        var catalog = File.ReadAllText(Path.Combine(ui, "SettingsCatalog.qml"));
+        var marks = File.ReadAllText(Path.Combine(ui, "ChampionshipMark.qml"));
+        var categories = File.ReadAllText(Path.Combine(contents, "config", "config.qml"));
+        var settingsJson = RaceDockJson.SerializeSettings(new UserSettings().Normalize());
+
+        foreach (var championship in UserSettings.AllChampionships)
+        {
+            var key = System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(championship.ToString());
+            var entry = System.Text.RegularExpressions.Regex.Match(catalog, $"key: \"{key}\",.*enableKey: \"(\\w+)\"");
+            if (!entry.Success) throw new Exception($"SettingsCatalog.qml has no entry for {championship}.");
+            if (!settingsJson.Contains($"\"{entry.Groups[1].Value}\":", StringComparison.Ordinal))
+                throw new Exception($"{entry.Groups[1].Value} is not a setting.");
+            if (!marks.Contains($"        {championship}: ", StringComparison.Ordinal))
+                throw new Exception($"ChampionshipMark.qml has no artwork for {championship}.");
+            var page = $"ConfigChampionship{championship}.qml";
+            if (!categories.Contains(page, StringComparison.Ordinal) ||
+                !File.ReadAllText(Path.Combine(ui, page)).Contains($"\"{key}\"", StringComparison.Ordinal))
+                throw new Exception($"{championship} has no settings page.");
+        }
+
+        var manifest = File.ReadAllText(Path.Combine(root.FullName, "RaceDock", "Assets", "ManufacturerLogos", "manifest.json"));
+        foreach (var logo in JsonNode.Parse(manifest)!.AsArray())
+            foreach (var asset in new[] { (string?)logo!["asset"], (string?)logo["darkAsset"] }.OfType<string>())
+                if (!File.Exists(Path.Combine(ui, "logos", asset)))
+                    throw new Exception($"The Plasma package does not ship {asset}.");
     }
 
     public static void ScheduleWordingAndCountdowns()

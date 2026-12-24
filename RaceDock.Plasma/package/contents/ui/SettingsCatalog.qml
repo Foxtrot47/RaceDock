@@ -13,6 +13,7 @@ QtObject {
         { key: "formula1", label: "Formula 1", enableKey: "enableFormula1" },
         { key: "formula2", label: "Formula 2", enableKey: "enableFormula2" },
         { key: "formula3", label: "Formula 3", enableKey: "enableFormula3" },
+        { key: "f1Academy", label: "F1 Academy", enableKey: "enableF1Academy" },
         { key: "worldRallyChampionship", label: "World Rally Championship", enableKey: "enableWrc" },
         { key: "gtWorldChallengeEurope", label: "GT World Challenge Europe", enableKey: "enableGtWorldChallengeEurope" },
         { key: "imsa", label: "IMSA", enableKey: "enableImsa" },
@@ -22,6 +23,9 @@ QtObject {
         { key: "formulaE", label: "Formula E", enableKey: "enableFormulaE" },
         { key: "dtm", label: "DTM", enableKey: "enableDtm" },
         { key: "indyCar", label: "IndyCar", enableKey: "enableIndyCar" },
+        { key: "nascarCup", label: "NASCAR Cup", enableKey: "enableNascarCup" },
+        { key: "nascarXfinity", label: "NASCAR Xfinity", enableKey: "enableNascarXfinity" },
+        { key: "nascarTrucks", label: "NASCAR Trucks", enableKey: "enableNascarTrucks" },
         { key: "worldEnduranceChampionship", label: "World Endurance Championship", enableKey: "enableWec" },
         { key: "europeanLeMansSeries", label: "European Le Mans Series", enableKey: "enableElms" },
         { key: "michelinLeMansCup", label: "Michelin Le Mans Cup", enableKey: "enableMichelinLeMansCup" }
@@ -130,6 +134,16 @@ QtObject {
         return presentation;
     }
 
+    /// NASCAR's feed names no manufacturer or tyre, and its team field is a sponsor, so none are offered.
+    function nascarPresentation(playoffs) {
+        const presentation = circuitPresentation("drivers", "Driver", "manufacturer", false, false);
+        presentation.showTeamSetting = false;
+        presentation.categoryTitle = "Playoff";
+        presentation.categoryDescription = "Show which drivers are eligible for the " + playoffs + " playoffs.";
+        presentation.statusDescription = "Show cars on pit road (PIT), on the damaged-vehicle clock (DVP), and out of the session.";
+        return presentation;
+    }
+
     function presentationFor(key) {
         switch (key) {
         case "formula1":
@@ -138,6 +152,15 @@ QtObject {
         case "formula2":
         case "formula3":
             return circuitPresentation("drivers", "Driver", "team", false, false);
+        case "f1Academy":
+            return Object.assign(circuitPresentation("drivers", "Driver", "team", true, false),
+                { manufacturerTitle: "Team logos", showSectorTimingSetting: true });
+        case "nascarCup":
+            return nascarPresentation("Cup Series");
+        case "nascarXfinity":
+            return nascarPresentation("Xfinity Series");
+        case "nascarTrucks":
+            return nascarPresentation("Truck Series");
         case "motoGp":
         case "moto2":
         case "moto3":

@@ -16,6 +16,7 @@ Item {
         Formula1: "f1-wide",
         Formula2: "f2-wide",
         Formula3: "f3-wide",
+        F1Academy: "f1academy-wide",
         FormulaE: "formulae-flat",
         MotoGp: "motogp-wide",
         Moto2: "moto2",
@@ -27,7 +28,10 @@ Item {
         MichelinLeMansCup: "mlmc-wide",
         Imsa: "imsa-wide",
         Dtm: "dtm-wide-flat",
-        IndyCar: "indycar-wide"
+        IndyCar: "indycar-wide",
+        NascarCup: "nascar-wide",
+        NascarXfinity: "nascar-wide",
+        NascarTrucks: "nascar-wide"
     })
     readonly property string asset: assets[championship] || ""
     readonly property bool lightArtwork: Kirigami.Theme.textColor.r * 0.2126
@@ -35,6 +39,11 @@ Item {
         + Kirigami.Theme.textColor.b * 0.0722 > 0.5
     readonly property bool monochrome: ["MotoGp", "Moto2", "Moto3",
         "EuropeanLeMansSeries", "MichelinLeMansCup"].indexOf(championship) >= 0
+    /// Which theme's artwork to draw. NASCAR's wordmark ships its own dark-theme file; its square
+    /// mark is colour bars that read on either.
+    readonly property string variant: !lightArtwork ? ""
+        : monochrome ? "-light"
+        : asset === "nascar-wide" ? "-dark" : ""
 
     Rectangle {
         anchors.fill: parent
@@ -60,8 +69,7 @@ Item {
         anchors.fill: parent
         visible: !!mark.asset
         source: mark.asset
-            ? "logos/championships/" + mark.asset
-                + (mark.monochrome && mark.lightArtwork ? "-light" : "") + ".png"
+            ? "logos/championships/" + mark.asset + mark.variant + ".png"
             : ""
         fillMode: Image.PreserveAspectFit
         smooth: true

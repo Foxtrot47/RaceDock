@@ -27,6 +27,11 @@ ConfigModel {
         source: "ConfigChampionshipFormula3.qml"
     }
     ConfigCategory {
+        name: "F1 Academy"
+        icon: "flag"
+        source: "ConfigChampionshipF1Academy.qml"
+    }
+    ConfigCategory {
         name: "World Rally Championship"
         icon: "flag"
         source: "ConfigChampionshipWorldRallyChampionship.qml"
@@ -85,6 +90,21 @@ ConfigModel {
         name: "IndyCar"
         icon: "flag"
         source: "ConfigChampionshipIndyCar.qml"
+    }
+    ConfigCategory {
+        name: "NASCAR Cup"
+        icon: "flag"
+        source: "ConfigChampionshipNascarCup.qml"
+    }
+    ConfigCategory {
+        name: "NASCAR Xfinity"
+        icon: "flag"
+        source: "ConfigChampionshipNascarXfinity.qml"
+    }
+    ConfigCategory {
+        name: "NASCAR Trucks"
+        icon: "flag"
+        source: "ConfigChampionshipNascarTrucks.qml"
     }
     ConfigCategory {
         name: "Testing"
