@@ -15,6 +15,10 @@ MouseArea {
     readonly property var state: client ? client.widgetState : ({ mode: "hidden", competitors: [], display: {} })
     readonly property bool live: state.mode === "live"
     readonly property bool idle: state.mode === "idle"
+    /// No data and the last call failed. A connected service that says "hidden" still takes no space,
+    /// and neither does the moment before the first reply.
+    readonly property bool offline: state.mode === "hidden" && !!client
+        && !client.connected && client.lastError !== ""
     readonly property var display: state.display || ({})
     /// Mirrors the Windows taskbar's single-row mode: the position card folds into the driver line and
     /// the event and progress share one line, so the whole strip stays one line tall.
@@ -33,28 +37,46 @@ MouseArea {
     /// Windows reserves 210 px for the two-row strip and 63 px of chrome (padding, logo, gap) plus
     /// the natural text widths for the single line.
     readonly property real idleWidth: singleRow
-        ? Math.min(520, Math.max(210, 71 + idleEventInline.implicitWidth + idleDetailInline.implicitWidth))
-        : 210
+        ? Math.min(520 * unit, Math.max(210 * unit,
+            71 * unit + idleEventInline.implicitWidth + idleDetailInline.implicitWidth))
+        : 210 * unit
 
     readonly property int cellCount: Math.max(1, display.competitorCount || 5)
     /// The context takes its text's width up to the Windows limits, and the cells share the rest.
-    readonly property real contextLimit: singleRow ? 170 : 130
+    readonly property real contextLimit: (singleRow ? 170 : 130) * unit
+
+    // The Windows metrics are for a 40 px strip with two 17 px rows. Plasma's panel can be any height,
+    // so everything below derives from the height the panel really gives the strip.
+    readonly property real stripHeight: height > 0 ? height : 40
+    /// Growth on panels taller than the Windows taskbar, capped so a huge panel stays sensible.
+    readonly property real growth: Math.min(2, Math.max(1, stripHeight / 40))
+    readonly property int rowHeight: Math.floor(Math.min(17 * growth, stripHeight / 2))
+    readonly property bool oneLine: singleRow || offline
+    readonly property real verticalMargin: oneLine ? 0
+        : Math.floor((stripHeight - 2 * rowHeight) / 2)
+    /// Widths, artwork and gaps follow the text, so a shorter strip keeps its proportions.
+    readonly property real unit: live ? textSize(12) / 12 : textSize(13) / 13
+
+    /// A font size that fits its line: 13 px is the most a 17 px row holds, hence the 0.77.
+    function textSize(base: int): int {
+        const line = oneLine ? stripHeight : rowHeight;
+        return Math.max(1, Math.floor(Math.min(base * growth, line * 0.77)));
+    }
 
     signal toggleRequested()
 
-    implicitWidth: state.mode === "hidden" ? 0
+    implicitWidth: offline ? offlineRow.implicitWidth + 13 * unit
+        : state.mode === "hidden" ? 0
         : idle ? idleWidth
-        : contextLimit + cellCount * (singleRow ? 84 : 78)
-    // The Windows taskbar is 40 px tall: a 17 px event row and a 17 px progress row inside 2 px
-    // margins. The strip is deliberately not tied to gridUnit, which varies by theme.
+        : contextLimit + cellCount * (singleRow ? 84 : 78) * unit
+    // The Windows taskbar height, used only when nothing else sets one. The panel decides the real
+    // height, so there is no minimum or maximum here.
     implicitHeight: 40
 
     Layout.minimumWidth: implicitWidth
     Layout.preferredWidth: implicitWidth
     Layout.maximumWidth: implicitWidth
-    Layout.minimumHeight: implicitHeight
     Layout.preferredHeight: implicitHeight
-    Layout.maximumHeight: implicitHeight
 
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton
@@ -69,6 +91,8 @@ MouseArea {
                 + (widget.state.progress ? ", " + widget.state.progress : "");
         if (widget.state.mode === "idle" && widget.state.idle)
             return widget.idleHeadline + ", " + widget.state.idle.detail;
+        if (widget.offline)
+            return "RaceDock service unavailable";
         return "RaceDock";
     }
     Accessible.description: widget.state.alert ? widget.state.alert.title
@@ -79,6 +103,32 @@ MouseArea {
         anchors.fill: parent
         radius: 5
         color: widget.containsMouse ? Qt.alpha(Kirigami.Theme.textColor, 0.08) : "transparent"
+    }
+
+    // Without this the widget is 0 px wide when the service cannot start, and looks uninstalled.
+    RowLayout {
+        id: offlineRow
+        anchors.fill: parent
+        anchors.leftMargin: 7 * widget.unit
+        anchors.rightMargin: 6 * widget.unit
+        spacing: 6 * widget.unit
+        visible: widget.offline
+
+        Kirigami.Icon {
+            Layout.preferredWidth: 16 * widget.unit
+            Layout.preferredHeight: 16 * widget.unit
+            source: "network-disconnect"
+        }
+
+        RaceDockText {
+            objectName: "offlineLabel"
+            text: "RaceDock service unavailable"
+            color: Kirigami.Theme.textColor
+            opacity: 0.7
+            font.pixelSize: widget.textSize(13)
+            verticalAlignment: Text.AlignVCenter
+            maximumLineCount: 1
+        }
     }
 
     // The strip sits against the widget's left edge, outside the content margins, as on Windows.
@@ -98,19 +148,19 @@ MouseArea {
     // line instead of drawing a marker.
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: (flagStrip.visible ? flagStrip.width : 0) + (widget.singleRow ? 4 : 6)
+        anchors.leftMargin: (flagStrip.visible ? flagStrip.width : 0) + (widget.singleRow ? 4 : 6) * widget.unit
         anchors.rightMargin: 2
-        anchors.topMargin: 2
-        anchors.bottomMargin: 2
-        spacing: 6
+        anchors.topMargin: widget.verticalMargin
+        anchors.bottomMargin: widget.verticalMargin
+        spacing: 6 * widget.unit
         visible: widget.live
 
         ColumnLayout {
             id: contextColumn
-            readonly property real limit: widget.contextLimit - (widget.singleRow ? 6 : 10)
+            readonly property real limit: widget.contextLimit - (widget.singleRow ? 6 : 10) * widget.unit
             readonly property real textWidth: widget.singleRow ? contextLine.implicitWidth
                 : Math.max(eventLabel.implicitWidth, progressLabel.implicitWidth)
-            Layout.preferredWidth: Math.min(limit, Math.max(62, textWidth))
+            Layout.preferredWidth: Math.min(limit, Math.max(62 * widget.unit, textWidth))
             Layout.maximumWidth: Layout.preferredWidth
             Layout.fillHeight: true
             spacing: 0
@@ -120,22 +170,23 @@ MouseArea {
             MarqueeText {
                 id: eventLabel
                 Layout.fillWidth: true
-                Layout.preferredHeight: 17
+                Layout.preferredHeight: widget.rowHeight
                 visible: !widget.singleRow
                 text: widget.state.event || widget.state.championshipShort || "RaceDock"
                 textColor: Kirigami.Theme.textColor
-                pixelSize: 12
+                pixelSize: widget.textSize(12)
             }
 
             RaceDockText {
                 id: progressLabel
+                objectName: "progress"
                 Layout.fillWidth: true
-                Layout.preferredHeight: 17
+                Layout.preferredHeight: widget.rowHeight
                 visible: !widget.singleRow
                 text: widget.state.progress || ""
                 color: Kirigami.Theme.textColor
                 opacity: 0.5
-                font.pixelSize: 12
+                font.pixelSize: widget.textSize(12)
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
                 maximumLineCount: 1
@@ -150,7 +201,7 @@ MouseArea {
                 text: (widget.state.event || widget.state.championshipShort || "RaceDock")
                     + (widget.state.progress ? " · " + widget.state.progress : "")
                 textColor: Kirigami.Theme.textColor
-                pixelSize: 12
+                pixelSize: widget.textSize(12)
             }
         }
 
@@ -180,12 +231,12 @@ MouseArea {
 
                     RowLayout {
                         anchors.fill: parent
-                        spacing: cell.logoVisible ? 6 : 4
+                        spacing: (cell.logoVisible ? 6 : 4) * widget.unit
                         visible: !widget.singleRow
 
                         ManufacturerLogo {
-                            Layout.preferredWidth: 26
-                            Layout.preferredHeight: 26
+                            Layout.preferredWidth: 26 * widget.unit
+                            Layout.preferredHeight: 26 * widget.unit
                             visible: cell.logoVisible
                             asset: cell.logoVisible ? cell.competitor.manufacturerLogo : ""
                             darkAsset: cell.logoVisible ? cell.competitor.manufacturerLogoDark || "" : ""
@@ -195,9 +246,9 @@ MouseArea {
                         }
 
                         Rectangle {
-                            Layout.preferredWidth: 26
-                            Layout.preferredHeight: 28
-                            radius: 7
+                            Layout.preferredWidth: 26 * widget.unit
+                            Layout.preferredHeight: 28 * widget.unit
+                            radius: 7 * widget.unit
                             visible: !cell.logoVisible
                             opacity: cell.competitor ? 1 : 0.45
 
@@ -217,7 +268,7 @@ MouseArea {
                                 anchors.centerIn: parent
                                 text: cell.competitor ? cell.competitor.positionLabel : "—"
                                 color: "#FFFFFF"
-                                font.pixelSize: 13
+                                font.pixelSize: widget.textSize(13)
                                 font.weight: Font.DemiBold
                             }
                         }
@@ -229,10 +280,10 @@ MouseArea {
 
                             RaceDockText {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 17
+                                Layout.preferredHeight: widget.rowHeight
                                 text: cell.competitor ? cell.competitor.code : ""
                                 color: Kirigami.Theme.textColor
-                                font.pixelSize: 12
+                                font.pixelSize: widget.textSize(12)
                                 elide: Text.ElideRight
                                 verticalAlignment: Text.AlignVCenter
                                 maximumLineCount: 1
@@ -240,11 +291,11 @@ MouseArea {
 
                             RaceDockText {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 17
+                                Layout.preferredHeight: widget.rowHeight
                                 text: cell.detailText
                                 color: Kirigami.Theme.textColor
                                 opacity: 0.5
-                                font.pixelSize: 12
+                                font.pixelSize: widget.textSize(12)
                                 elide: Text.ElideRight
                                 verticalAlignment: Text.AlignVCenter
                                 maximumLineCount: 1
@@ -254,21 +305,21 @@ MouseArea {
 
                     RowLayout {
                         anchors.fill: parent
-                        spacing: 4
+                        spacing: 4 * widget.unit
                         visible: widget.singleRow
 
                         RaceDockText {
                             text: cell.competitor ? cell.competitor.positionLabel : "—"
                             color: Kirigami.Theme.textColor
                             opacity: 0.5
-                            font.pixelSize: 12
+                            font.pixelSize: widget.textSize(12)
                             verticalAlignment: Text.AlignVCenter
                         }
 
                         RaceDockText {
                             text: cell.competitor ? cell.competitor.code : ""
                             color: Kirigami.Theme.textColor
-                            font.pixelSize: 12
+                            font.pixelSize: widget.textSize(12)
                             verticalAlignment: Text.AlignVCenter
                         }
 
@@ -277,7 +328,7 @@ MouseArea {
                             text: cell.detailText
                             color: Kirigami.Theme.textColor
                             opacity: 0.5
-                            font.pixelSize: 12
+                            font.pixelSize: widget.textSize(12)
                             elide: Text.ElideRight
                             verticalAlignment: Text.AlignVCenter
                             maximumLineCount: 1
@@ -288,22 +339,22 @@ MouseArea {
         }
     }
 
-    // The Windows idle strip is a 40 px taskbar surface with 2 px vertical padding: a 42 x 22
-    // championship mark, then the event above and the session/detail below, 17 px each.
+    // The Windows idle strip: a 42 x 22 championship mark, then the event above and the
+    // session/detail below, scaled to the panel.
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 7
-        anchors.rightMargin: 6
-        anchors.topMargin: 2
-        anchors.bottomMargin: 2
-        spacing: widget.singleRow ? 8 : 10
+        anchors.leftMargin: 7 * widget.unit
+        anchors.rightMargin: 6 * widget.unit
+        anchors.topMargin: widget.verticalMargin
+        anchors.bottomMargin: widget.verticalMargin
+        spacing: (widget.singleRow ? 8 : 10) * widget.unit
         visible: widget.idle
 
         ChampionshipMark {
             // NASCAR's wordmark is unreadable at this size, so the strip shows its bars alone.
             square: championship.indexOf("Nascar") === 0
-            implicitWidth: 42
-            implicitHeight: 22
+            implicitWidth: 42 * widget.unit
+            implicitHeight: 22 * widget.unit
             championship: widget.state.idle ? widget.state.idle.championship : ""
             shortName: widget.state.idle ? widget.state.idle.logoText : ""
             accent: widget.state.idle ? widget.state.idle.accent : "#7E8798"
@@ -316,19 +367,21 @@ MouseArea {
 
             MarqueeText {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 17
+                Layout.preferredHeight: widget.rowHeight
+                objectName: "idleEvent"
                 text: widget.idleHeadline
                 textColor: Kirigami.Theme.textColor
-                pixelSize: 13
+                pixelSize: widget.textSize(13)
             }
 
             RaceDockText {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 17
+                Layout.preferredHeight: widget.rowHeight
+                objectName: "idleDetail"
                 text: widget.idleDetail
                 color: Kirigami.Theme.textColor
                 opacity: 0.5
-                font.pixelSize: 13
+                font.pixelSize: widget.textSize(13)
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
                 maximumLineCount: 1
@@ -337,14 +390,14 @@ MouseArea {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: 8 * widget.unit
             visible: widget.singleRow
 
             RaceDockText {
                 id: idleEventInline
                 text: widget.idleHeadline
                 color: Kirigami.Theme.textColor
-                font.pixelSize: 13
+                font.pixelSize: widget.textSize(13)
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
                 maximumLineCount: 1
@@ -355,7 +408,7 @@ MouseArea {
                 text: widget.idleDetail
                 color: Kirigami.Theme.textColor
                 opacity: 0.5
-                font.pixelSize: 13
+                font.pixelSize: widget.textSize(13)
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
                 maximumLineCount: 1

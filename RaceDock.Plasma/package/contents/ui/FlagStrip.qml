@@ -12,7 +12,12 @@ Item {
     readonly property bool finished: !!flag && flag.kind === "finished"
 
     visible: !!flag
-    implicitWidth: 11
+    /// 1 on the 40 px Windows strip; taller panels grow the strip up to twice that.
+    readonly property real growth: Math.min(2, Math.max(1, height / 40))
+    /// Three letters need 36 px at full size, so a short panel shares out the height it has.
+    readonly property real letterHeight: Math.min(12 * growth,
+        height / (flag && flag.code ? flag.code.length : 1))
+    implicitWidth: 11 * growth
 
     Rectangle {
         anchors.fill: parent
@@ -30,10 +35,10 @@ Item {
                 delegate: RaceDockText {
                     required property string modelData
                     width: strip.width
-                    height: 12
+                    height: strip.letterHeight
                     text: modelData
                     color: strip.flag && strip.flag.textColor ? strip.flag.textColor : "#000000"
-                    font.pixelSize: 9
+                    font.pixelSize: Math.max(1, Math.floor(strip.letterHeight * 0.75))
                     font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

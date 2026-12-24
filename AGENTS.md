@@ -634,6 +634,11 @@ kpackagetool6 --type Plasma/Applet --upgrade RaceDock.Plasma/package
   is `130 + count * 78` (520 px at five cells, the Windows width) and single-row is `170 + count * 84`,
   because the number, name, and interval share one line. Re-check both display modes when the width
   formula changes.
+- **The strip scales with the panel height:** the Windows metrics (40 px strip, 17 px rows, 13 px text) are
+  only the reference. `CompactWidget` derives `rowHeight`, `textSize()`, and `unit` from its real height, so
+  multiply new widths, gaps, and artwork by `unit` instead of using fixed pixels; the widths above are
+  for a 40 px strip. A 32 px panel leaves the applet 26 px. `RaceDock.Plasma/tests/PanelHeight.qml` checks
+  22–60 px and needs no sidecar.
 - **Single-row is a Core setting, not a QML choice:** `CompactWidget` reads `display.singleRow`
   (serialized from `UserSettings.UseSingleRowTaskbar`). Do not read `plasmoid.configuration` for it, and
   keep the cell detail text in one place (`detailText`) so the two layouts cannot drift.
