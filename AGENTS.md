@@ -2,7 +2,7 @@
 
 Status: implementation complete for the Plasma front end. Shared Core session, the full widget/flyout, packaging, and the settings UI are in the tree, and the applet, popup, pinned overlay, and config dialog have been verified on a throwaway X11 Plasma session. Wayland, multi-monitor, and 1440p layouts are still unverified.
 
-Last updated: 2026-10-29
+Last updated: 2026-12-23
 
 ## Goal
 
@@ -42,6 +42,10 @@ Do not assume the shell is Bash just because the workspace is Linux; check the s
   window is activated — a pinned overlay that vanishes on a desktop click is useless. `main.qml`
   builds `PinnedFlyout.qml` through a `Component` with `createObject(null)` so the window has no
   parent item and is a normal top-level window.
+- **Core owns the flyout's feed selection:** `RaceDockSession` follows `ILiveFeedDirectory` and holds the
+  flyout's championship through `FeedSelection`, separately from the widget's rotation. QML draws the tabs
+  it is sent and asks for a change with `flyoutFeed`/`flyoutPin`; it never decides which feed is shown.
+  There is one flyout state per service, not per client.
 - **Polling, not signals:** the Plasma `org.kde.plasma.workspace.dbus` QML module does not expose signal subscriptions. The widget polls `GetWidgetState`; the flyout polls `GetFlyoutState` while open or pinned.
 - **Settings are full snapshots:** `ApplySettings` accepts a complete `UserSettings` JSON document. Partial JSON must not be sent because missing properties would fall back to defaults. `resetSettings` builds the defaults in Core and applies them the same way.
 - **Settings UI is a client, not `plasmoid.configuration`:** the applet's config pages load `GetSettings`, edit a deep copy, and send the whole document back through `ApplySettings`. `main.xml` exists only so Plasma offers the Configure action; the real settings file belongs to the service so Windows and Plasma share it.
@@ -70,8 +74,12 @@ Commands already implemented in `RaceDockSession.CommandAsync`:
 
 - `resume`, `pause`, `restart`, `step`, `speed <number>`, `trigger <ScenarioCommand>`
 - `scenario <true|false>`
-- `archive <path>`
+- `archive <path>` (a RaceDock `.ndjson` feed dump)
 - `live`
+- `flyoutFeed <Championship|auto>` (hold the flyout on one live feed, or follow the rotation; `auto` is
+  refused while pinned)
+- `flyoutPin <true|false|Championship>` (hold the flyout where it is, or on a named championship when an
+  applet restores its overlay after a service restart; `false` follows the rotation again)
 - `refreshSchedule`
 - `refreshState`
 - `resetSettings` (restores Core defaults, persists them, and returns `{ok, settings}`)
@@ -109,13 +117,17 @@ Plasma package:
 - `RaceDock.Plasma/package/contents/ui/RaceDockClient.qml`
   - Polling D-Bus client and JSON parsing.
 - `RaceDock.Plasma/package/contents/ui/CompactWidget.qml`
-  - Panel strip with the Windows taskbar geometry: a 40 px strip, a left context column
-    (100 px two-row, 150 px single-row) carrying the event/flag/progress, and competitor cells to
-    the right. Idle mode shows the next session instead.
+  - Panel strip with the Windows taskbar geometry: a 40 px strip, the flag strip on the left edge, a
+    context column that fits its text (up to 130 px two-row, 170 px single-row), and competitor cells
+    to the right. Idle mode shows the next session instead.
 - `RaceDock.Plasma/package/contents/ui/MarqueeText.qml`
   - Single-line label that scrolls when the text is wider than its slot, used for the event name.
 - `RaceDock.Plasma/package/contents/ui/FlyoutPanel.qml`
-  - Shared flyout body: header, table header, classification list, schedule state, footer, pin/close.
+  - Shared flyout body: header, feed tabs, table header, classification list, schedule state, pin/close.
+- `RaceDock.Plasma/package/contents/ui/FeedTabs.qml`
+  - Live-feed tabs under the flyout header, the counterpart of `FlyoutFeedSwitcher.cs`.
+- `RaceDock.Plasma/package/contents/ui/FlagStrip.qml`, `ChequeredFlag.qml`
+  - The lettered flag strip on the widget's left edge, and the chequered tiles it shares with the flyout.
 - `RaceDock.Plasma/package/contents/ui/ClassificationRow.qml`
   - Configurable optional columns.
 - `RaceDock.Plasma/package/contents/ui/ScheduleView.qml`
@@ -133,12 +145,12 @@ Plasma package:
   - Per-championship page: live-timing power switch, competitor counts, manufacturer logos,
     widget/flyout options, and column order and visibility.
 - `RaceDock.Plasma/package/contents/ui/ConfigChampionship*.qml`
-  - Fifteen static wrappers, one per championship, over `ConfigChampionshipPage.qml`.
+  - Nineteen static wrappers, one per championship, over `ConfigChampionshipPage.qml`.
 - `RaceDock.Plasma/package/contents/ui/ConfigTesting.qml`
   - Testing page: start the test scenario, return to live timing, replay an archive, refresh the
     calendar.
 - `RaceDock.Plasma/package/contents/config/config.qml`
-  - `ConfigModel` that lists General, the fifteen championship pages, and Testing.
+  - `ConfigModel` that lists General, the nineteen championship pages, and Testing.
 - `RaceDock.Plasma/package/contents/config/main.xml`
   - Placeholder config group so the Configure action exists; it is not the settings source.
 - `RaceDock.Plasma/tests/Test.qml`
@@ -168,7 +180,14 @@ Packaging and CI:
 ### Done
 
 - Confirmed `RaceDock.Core` is cross-platform and built it on Linux.
-- Full suite is green on Linux: **140/140** (122 original + 10 presentation + 8 session tests).
+- The suite passes on Linux except `GitHub release parsing and in-app update staging`, which asserts
+  Windows paths and fails the same way on `main`.
+- Rebased onto v1.6.1 and closed the gaps with the Windows front end (2026-12-23): live-feed tabs and a
+  pinned flyout that holds its series; F1 Academy and the three NASCAR feeds with their settings pages,
+  artwork, and `PO`/`DVP` cells; the lettered flag strip; championship-aware logo selection with dark
+  artwork; 12 px strip text; finished sessions kept for their retention window. A test now fails when the
+  package misses a championship or a logo. Checked with three adapters live at once against
+  `RaceDock.FeedServer`, offscreen only.
 - Created the D-Bus sidecar and verified every method (`Ping`, `GetWidgetState`, `GetFlyoutState`, `GetSettings`, `ApplySettings`, `Command`) on an isolated session bus.
 - Added shared presentation DTOs, presentation builder, and headless `RaceDockSession`.
 - Added service CLI: `--scenario`, `--archive`, `--settings`, `--log-folder`, `--dump-feed`, `--timezone`, `--paused`, `--print-state`, `--print-delay`.
@@ -413,7 +432,8 @@ Packaging and CI:
   was on track during the capture window).
 - [x] Exercise a live on-track session with F1 enabled and confirm classification, tyres, sectors, and
   live settings changes. Feed startup and the idle schedule are verified for all feeds.
-- [ ] Confirm rotation and stale/offline handling with several live feeds at once.
+- [ ] Confirm stale/offline handling with several live feeds at once. Rotation, feed tabs, and the pinned
+  hold are covered by `SessionTests.FlyoutHoldsAFeedWhileTheWidgetRotates`.
 - [x] Confirm the applet recovers when the sidecar starts after Plasma (`RaceDock.Plasma/tests/Startup.qml`).
   This covers the polling client; watching it in a real panel is still part of the visual verification.
 - [x] Confirm the applet does not crash when the sidecar exits mid-session
@@ -457,6 +477,14 @@ dotnet RaceDock.Linux/bin/Debug/net10.0/racedock-service.dll \
   --scenario --print-state --print-delay 2
 ```
 
+Several series live at once, without a race weekend (`--feed-server` never contacts providers):
+
+```bash
+dotnet run --project RaceDock.FeedServer -- --port 8099 --dump f1=<path> --dump gtwc=<path>
+dotnet RaceDock.Linux/bin/Debug/net10.0/racedock-service.dll --feed-server http://127.0.0.1:8099 \
+  --settings /tmp/racedock-feeds.json
+```
+
 Capture live payloads, then replay them:
 
 ```bash
@@ -482,8 +510,8 @@ dbus-run-session -- bash -lc '
 '
 ```
 
-QML lint/test tools are not installed system-wide in this environment. `qmllint` and `qmltestrunner`
-were extracted from `qt6-declarative-dev-tools` (plus `libqt6qmlcompiler6`, `libqt6quicktest6`,
+`qmllint` and `qmltestrunner` are in `/usr/lib/qt6/bin` here (not on `PATH`). Earlier sessions
+extracted them from `qt6-declarative-dev-tools` (plus `libqt6qmlcompiler6`, `libqt6quicktest6`,
 `libqt6test6`, and `qml6-module-qttest`) into `/tmp/qmltools2`, `/tmp/qmllibs`, `/tmp/qmllibs2`,
 `/tmp/qmltestlib`, and `/tmp/qmlmods`. On a normal dev machine, install `qt6-declarative-dev-tools` and
 `qml6-module-qttest` and use the system binaries.
@@ -550,12 +578,11 @@ Always pass `--settings`: the harness applies settings, and without it the captu
 real `~/.local/share/RaceDock/settings.json`.
 
 It writes `panel.png`, `panel-yellow.png`, `panel-redflag.png`, `panel-single-row.png`,
-`panel-single-row-yellow.png`, `flyout.png`, `flyout-yellow.png`, `flyout-sectors.png`,
+`panel-single-row-yellow.png`, `flyout.png`, `flyout-yellow.png`, `flyout-sectors.png`, `flyout-feeds.png`,
 `flyout-scrolled.png` (only for a source with a long classification; the scenario has six rows, so
 use an archive for this one), `config-general.png`, `config-championships.png`,
 `config-championships-wec.png`, and `config-testing.png`. The offscreen platform has no Breeze style,
-so colours come from Kirigami's fallback theme; these captures check layout and content, not the
-exact Plasma palette.
+so the harness sets Breeze's text and background colours itself; controls still use the fallback style.
 
 Install from the checkout:
 
@@ -580,6 +607,11 @@ kpackagetool6 --type Plasma/Applet --upgrade RaceDock.Plasma/package
   `member`; `iface` alone is not enough. It ignores `arguments` and an explicit `signature`, so assign
   `message.arguments = [...]` after construction and let Qt derive the wire signature. Setting
   `signature` makes the call arrive with an empty signature and no arguments.
+- **The installed service can answer a test bus:** `dbus-run-session` reads the user's D-Bus activation
+  files, so with RaceDock installed a "no service" harness is served by the installed sidecar and its real
+  settings. Export an empty `XDG_DATA_HOME` before `dbus-run-session` for `Startup.qml`/`Reconnect.qml`.
+- **Flags belong to the session, not the alert:** the alert arbiter is shared by every feed, so the strip's
+  finish comes from `SessionLifecycle.Ended`. Deriving it from the alert marks another series' session.
 - **Archive replays carry snapshots, not alert history:** archive sources own a private alert arbiter, so
   the session's alerts stay empty during replay. Track-condition flags still render from the snapshot,
   and the presentation builder treats a `SessionLifecycle.Ended` snapshot as CHEQUERED, but
@@ -599,9 +631,8 @@ kpackagetool6 --type Plasma/Applet --upgrade RaceDock.Plasma/package
   poll and the 750ms flyout poll unless the transport changes. Set `pollWidget: false` for config pages.
 - **Panel width is user-visible:** `CompactWidget` exposes `Layout.preferredWidth` derived from
   `display.competitorCount`; changing it requires re-checking panel layout and overflow. Two-row mode
-  is `min(570, 12 + count * 78 + 100)` and single-row is `min(620, 12 + count * 74 + 150)`: the
-  single-row context block reserves 50 px more (100 → 150) and each cell 4 px less (78 → 74), because
-  the position number is inline rather than a tile. Re-check both display modes when the width
+  is `130 + count * 78` (520 px at five cells, the Windows width) and single-row is `170 + count * 84`,
+  because the number, name, and interval share one line. Re-check both display modes when the width
   formula changes.
 - **Single-row is a Core setting, not a QML choice:** `CompactWidget` reads `display.singleRow`
   (serialized from `UserSettings.UseSingleRowTaskbar`). Do not read `plasmoid.configuration` for it, and
@@ -641,14 +672,15 @@ kpackagetool6 --type Plasma/Applet --upgrade RaceDock.Plasma/package
   live WSLg Wayland session via a Windows-side desktop capture; the strip renders idle and live.)
 - **Plasma 6.3 tooltip API:** `Plasmoid.toolTipSubText` no longer exists; set `toolTipMainText`/
   `toolTipSubText` directly on the `PlasmoidItem` root or the applet fails to load.
-- **Manufacturer logos:** Core resolves team/manufacturer names to asset file names via the embedded
-  `Assets/ManufacturerLogos/manifest.json` alias catalog (`ManufacturerLogos.ResolveAsset`); rows and
+- **Manufacturer logos:** Core embeds the Windows app's `Assets/ManufacturerLogos/manifest.json` and
+  resolves names per championship (`ManufacturerLogos.ResolveForStanding`, the counterpart of
+  `ManufacturerLogo.TryCreateForStanding`); rows and
   widget competitors carry `manufacturerLogo`, the flyout carries `showManufacturerLogos`. Artwork
   ships per front end (WPF `Assets/ManufacturerLogos`, Plasma `contents/ui/logos/`); keep the two
-  asset folders and the Core manifest in sync when logos change.
+  asset folders in sync when logos change; a test checks that Plasma ships every asset in the manifest.
 - **Config UI parity:** config page strings mirror the Windows settings UI
   (`ChampionshipSettingsPresentation.cs`, `SettingsDraft.cs` column titles, Testing page wording);
-  `SettingsCatalog.qml` is the ported catalog. Config pages are per championship (15 static wrapper
+  `SettingsCatalog.qml` is the ported catalog. Config pages are per championship (19 static wrapper
   pages over `ConfigChampionshipPage.qml`) plus General and Testing. The taskbar strip mirrors the
   Windows widget: a small gradient square behind the position number only, competitor cells across
   the top, and the event line as a full-width second row (single-row mode keeps one line).
