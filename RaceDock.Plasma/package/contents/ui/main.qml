@@ -93,6 +93,47 @@ PlasmoidItem {
         Layout.preferredHeight: implicitHeight
         Layout.minimumHeight: implicitHeight
         Layout.maximumHeight: implicitHeight
+
+        // Data arriving while the popup is still opening can lose to a late window event carrying the old
+        // size. Plasma does not retry, and restores that size after a restart, so check that it took.
+        property int fitAttempts: 0
+
+        function scheduleFit() {
+            fitAttempts = 0;
+            fitTimer.restart();
+        }
+
+        onImplicitWidthChanged: scheduleFit()
+        onImplicitHeightChanged: scheduleFit()
+        onWidthChanged: fitTimer.restart()
+        onHeightChanged: fitTimer.restart()
+
+        Connections {
+            target: root
+            function onExpandedChanged() {
+                anchoredFlyout.scheduleFit();
+            }
+        }
+
+        Timer {
+            id: fitTimer
+            interval: 60
+            onTriggered: {
+                const popup = anchoredFlyout.Window.window;
+                const missingWidth = anchoredFlyout.implicitWidth - anchoredFlyout.width;
+                const missingHeight = anchoredFlyout.implicitHeight - anchoredFlyout.height;
+                // Plasma's separator accounts for a pixel. The limit keeps a compositor that insists on
+                // another size from being asked forever.
+                if (!root.expanded || !popup || popup.objectName !== "popupWindow" || anchoredFlyout.fitAttempts >= 5
+                        || (Math.abs(missingWidth) <= 2 && Math.abs(missingHeight) <= 2))
+                    return;
+                ++anchoredFlyout.fitAttempts;
+                popup.width = Math.min(popup.maximumWidth, popup.width + missingWidth);
+                popup.height = Math.min(popup.maximumHeight, popup.height + missingHeight);
+                restart();
+            }
+        }
+
         onCloseRequested: root.expanded = false
         onPinRequested: function (shouldPin) {
             root.pinFromAnchored(shouldPin, anchoredFlyout.mapToGlobal(Qt.point(0, 0)),
