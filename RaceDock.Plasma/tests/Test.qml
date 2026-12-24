@@ -102,7 +102,7 @@ TestCase {
         client.flyoutState = {
             mode: "live",
             viewMode: "archive",
-            width: 600,
+            width: 723,
             height: 589,
             rows: Array(20).fill({
                 name: "Driver",
@@ -119,7 +119,8 @@ TestCase {
             schedule: []
         };
 
-        compare(flyout.implicitWidth, 703);
+        // The columns and the scroll bar, not the wider Windows window Core sizes for.
+        compare(flyout.implicitWidth, 715);
         compare(flyout.implicitHeight, 678);
         compare(flyout.rowHeight, 50);
 

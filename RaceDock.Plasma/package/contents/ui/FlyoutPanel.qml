@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
+import QtQuick.Templates
 import org.kde.kirigami as Kirigami
 import org.kde.ksvg as KSvg
 // PlasmaCore must be imported for KSvg to pick up the active Plasma theme.
@@ -34,17 +34,23 @@ Item {
         ? plasmaFrame.margins.left + plasmaFrame.margins.right : 0
     readonly property real frameVerticalMargins: pinned
         ? plasmaFrame.margins.top + plasmaFrame.margins.bottom : 0
-    readonly property real classificationWidth: 48 + (state.driverColumnWidth || 180)
+    /// The position column, the row's own left inset and the margins around the list take 52 px. The scroll
+    /// bar only takes space when there is something to scroll, as on Windows.
+    readonly property real classificationWidth: 52 + (state.driverColumnWidth || 180)
         + (state.columns || []).reduce((sum, column) => sum + (column.visible ? column.width : 0), 0)
+        + ((state.rows || []).length > maximumVisibleRows ? classificationBar.implicitWidth : 0)
+    readonly property int maximumVisibleRows: 12
 
-    implicitWidth: Math.max(430, state.width || 460, classificationWidth) + frameHorizontalMargins
+    // Core's width leaves room for the Windows chrome, which this classification does not have.
+    implicitWidth: Math.max(430, state.mode === "live" ? classificationWidth : state.width || 460)
+        + frameHorizontalMargins
     // The schedule sizes itself independently of the classification rows.
     // Core's height is tuned for the classification rows, which the schedule does not have.
     implicitHeight: state.mode === "schedule"
         ? Math.max(230, 69 + scheduleView.implicitHeight) + frameVerticalMargins
         // Account for the QML frame/header and the larger live rows while preserving the WinUI
         // limit of twelve visible rows before scrolling.
-        : Math.max(230, (state.height || 420) - 7 + Math.min(12, (state.rows || []).length) * 8)
+        : Math.max(230, (state.height || 420) - 7 + Math.min(maximumVisibleRows, (state.rows || []).length) * 8)
             + feedTabsHeight + frameVerticalMargins
 
     focus: true
@@ -408,9 +414,20 @@ Item {
                     onRowsChanged: syncSlots()
                     onChampionshipChanged: positionViewAtBeginning()
 
+                    // A bare handle: Plasma's own scroll bar is wider and draws a separator down the list.
                     ScrollBar.vertical: ScrollBar {
+                        id: classificationBar
                         objectName: "classificationScrollBar"
-                        policy: ScrollBar.AsNeeded
+                        implicitWidth: 8
+                        padding: 1
+                        minimumSize: 0.1
+                        visible: size < 1
+
+                        contentItem: Rectangle {
+                            radius: width / 2
+                            color: Kirigami.Theme.textColor
+                            opacity: classificationBar.pressed ? 0.6 : classificationBar.hovered ? 0.45 : 0.25
+                        }
                     }
 
                     delegate: ClassificationRow {
