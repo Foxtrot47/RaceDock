@@ -179,6 +179,7 @@ var tests = new (string Name, Action Run)[]
     ("panel and flyout position colours stop at the points", PresentationTests.PositionColorsFollowPodiumAndPoints),
     ("sector and mini-sector colours follow timing states", PresentationTests.SectorAndMiniSectorColors),
     ("tyre compounds and WEC wheel ages render independently", PresentationTests.TyreCompoundsAndWecWheelAges),
+    ("only the fastest lap itself is marked fastest", PresentationTests.OnlyTheFastestLapItselfIsMarked),
     ("rally split values keep their provider slots", PresentationTests.RallySplitsFollowProviderIdentity),
     ("energy thresholds map to good warning and low", PresentationTests.EnergyThresholds),
     ("alerts and taskbar flags map to their colours", PresentationTests.AlertAndFlagMapping),

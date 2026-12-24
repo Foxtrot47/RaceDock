@@ -59,6 +59,21 @@ internal static class PresentationTests
         Equal("#535864", muted[0].PositionColorEnd);
     }
 
+    public static void OnlyTheFastestLapItselfIsMarked()
+    {
+        var holder = Standing(1, "NOR") with { IsOverallFastest = true, ResultTime = "1:27.420", LastLapTime = "1:29.900" };
+        var other = Standing(2, "PIA") with { ResultTime = "1:28.000", LastLapTime = "1:28.000" };
+        var race = Snapshot(Championship.Formula1, holder, other);
+
+        // A race shows the last lap, which is not the fastest one just because its driver holds it.
+        False(Flyout(race, Settings()).Rows[0].IsLapTimeFastest);
+        True(Flyout(race with { Session = "Practice 1" }, Settings()).Rows[0].IsLapTimeFastest);
+        False(Flyout(race with { Session = "Practice 1" }, Settings()).Rows[1].IsLapTimeFastest);
+
+        var justSet = Snapshot(Championship.Formula1, holder with { LastLapTime = "1:27.420" });
+        True(Flyout(justSet, Settings()).Rows[0].IsLapTimeFastest);
+    }
+
     public static void SectorAndMiniSectorColors()
     {
         var sectors = new SectorTimingSet(

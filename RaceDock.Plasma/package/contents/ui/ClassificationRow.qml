@@ -110,9 +110,8 @@ Item {
                     RaceDockText {
                         width: parent.width
                         text: rowItem.row.name || rowItem.row.code || ""
-                        color: rowItem.row.isOverallFastest ? "#C457FF" : rowItem.textColor
+                        color: rowItem.textColor
                         font.pixelSize: 13
-                        font.bold: rowItem.row.isOverallFastest === true
                         elide: Text.ElideRight
                         maximumLineCount: 1
                     }
@@ -151,7 +150,8 @@ Item {
                         if (cell.column.key === "interval") return rowItem.row.interval || "—";
                         return rowItem.row.lapTime || "—";
                     }
-                    color: rowItem.textColor
+                    color: cell.column.key === "lapTime" && rowItem.row.isLapTimeFastest
+                        ? "#C457FF" : rowItem.textColor
                     font.pixelSize: 12
                     font.family: "monospace"
                     horizontalAlignment: cell.column.align === "center" ? Text.AlignHCenter
@@ -345,7 +345,9 @@ Item {
                 }
 
                 Column {
-                    anchors.fill: parent
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.right: parent.right
                     anchors.margins: 3
                     visible: cell.column.key === "energy"
                     spacing: 2

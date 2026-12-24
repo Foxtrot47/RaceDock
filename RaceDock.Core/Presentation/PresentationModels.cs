@@ -195,6 +195,8 @@ public sealed record RaceDockRow
     public IReadOnlyList<RaceDockSector> Sectors { get; init; } = [];
     public IReadOnlyList<RaceDockSplit> Splits { get; init; } = [];
     public bool IsOverallFastest { get; init; }
+    /// <summary>Whether <see cref="LapTime"/> is the overall fastest lap, not just a lap by the driver who set it.</summary>
+    public bool IsLapTimeFastest { get; init; }
     public bool InPit { get; init; }
     public bool Retired { get; init; }
     public bool Stopped { get; init; }

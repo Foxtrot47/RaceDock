@@ -273,6 +273,7 @@ public static class RaceDockPresentationBuilder
             Sectors = visible.Contains("sectors") ? BuildSectors(standing, display) : [],
             Splits = visible.Contains("splits") ? BuildSplits(standing, splitPoints) : [],
             IsOverallFastest = standing.IsOverallFastest,
+            IsLapTimeFastest = standing.IsOverallFastest && lapTime == standing.ResultTime,
             InPit = standing.InPit,
             Retired = standing.Retired,
             Stopped = standing.Stopped,
