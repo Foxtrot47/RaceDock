@@ -11,6 +11,9 @@ artifacts/
 
 # Raw live-feed captures (curated copies live under RaceDock.Tests/Fixtures)
 captures/
+/feed-dump-*/
+/f1academy-*/
+/mgp/
 
 # Runtime state
 Logs/
