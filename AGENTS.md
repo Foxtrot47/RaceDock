@@ -683,6 +683,9 @@ kpackagetool6 --type Plasma/Applet --upgrade RaceDock.Plasma/package
   widget competitors carry `manufacturerLogo`, the flyout carries `showManufacturerLogos`. Artwork
   ships per front end (WPF `Assets/ManufacturerLogos`, Plasma `contents/ui/logos/`); keep the two
   asset folders in sync when logos change; a test checks that Plasma ships every asset in the manifest.
+- **Logo tints need a GPU render to check:** `MultiEffect` does nothing on the software renderer that
+  `QT_QPA_PLATFORM=offscreen` falls back to, so black-on-dark logos never showed in those captures. Run the
+  harness inside `kwin_wayland --virtual` with `QT_QPA_PLATFORM=wayland` to see the real colours.
 - **Config UI parity:** config page strings mirror the Windows settings UI
   (`ChampionshipSettingsPresentation.cs`, `SettingsDraft.cs` column titles, Testing page wording);
   `SettingsCatalog.qml` is the ported catalog. Config pages are per championship (19 static wrapper

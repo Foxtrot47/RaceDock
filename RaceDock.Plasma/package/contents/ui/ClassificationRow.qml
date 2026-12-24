@@ -87,14 +87,14 @@ Item {
                 anchors.right: parent.right
                 anchors.leftMargin: 4
                 anchors.rightMargin: 6
-                spacing: 4
+                spacing: 6
 
                 ManufacturerLogo {
                     anchors.verticalCenter: parent.verticalCenter
                     // A row without artwork keeps the slot, so names stay in one column.
                     visible: rowItem.showManufacturerLogos
-                    width: 18
-                    height: 18
+                    width: 26
+                    height: 26
                     asset: rowItem.logoVisible ? rowItem.row.manufacturerLogo : ""
                     darkAsset: rowItem.row.manufacturerLogoDark || ""
                     accent: rowItem.logoVisible ? rowItem.row.manufacturerLogoColor : "#FFFFFF"
@@ -104,7 +104,7 @@ Item {
 
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - (rowItem.showManufacturerLogos ? 22 : 0)
+                    width: parent.width - (rowItem.showManufacturerLogos ? 32 : 0)
                     spacing: 0
 
                     RaceDockText {

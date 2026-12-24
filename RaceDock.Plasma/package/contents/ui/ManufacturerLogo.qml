@@ -43,8 +43,11 @@ Item {
     Image {
         id: artwork
         anchors.fill: parent
+        // Windows insets the mark 2 px in its 26 px slot.
+        anchors.margins: logo.width / 13
         source: logo.themedAsset ? "logos/" + logo.themedAsset : ""
-        visible: true
+        // Software renderers cannot run the tint, so they show the artwork itself.
+        visible: logo.preserveColors || GraphicsInfo.api === GraphicsInfo.Software
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         smooth: true
@@ -53,12 +56,14 @@ Item {
             Math.ceil(height * Screen.devicePixelRatio))
     }
 
-    // Draw the tinted image over its source. Keeping the source visible also gives software
-    // renderers a usable fallback when they cannot run the effect shader.
+    // Colorization multiplies by the source's brightness, which leaves black artwork black. Contrast -1
+    // flattens every colour to mid grey and brightness 0.5 lifts it to white, so only the shape counts.
     MultiEffect {
-        anchors.fill: parent
+        anchors.fill: artwork
         source: artwork
         visible: !logo.preserveColors
+        contrast: -1
+        brightness: 0.5
         colorization: 1
         colorizationColor: logo.visibleAccent
     }
