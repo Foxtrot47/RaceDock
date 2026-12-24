@@ -80,12 +80,18 @@ public sealed record RaceDockAlert
     public string Color { get; init; } = "#D27719";
 }
 
+/// <summary>The strip painted down the widget's left edge while the session is under a flag.</summary>
 public sealed record RaceDockFlag
 {
+    /// <summary>"caution", "redFlag", or "finished"; a finished strip is drawn as chequered tiles.</summary>
     public string Kind { get; init; } = "";
+    /// <summary>The flag's full name, for the tooltip and accessibility.</summary>
     public string Label { get; init; } = "";
+    /// <summary>The letters written down the strip, absent for the chequered flag.</summary>
+    public string? Code { get; init; }
     public string? Detail { get; init; }
-    public string Color { get; init; } = "#DAA416";
+    public string Color { get; init; } = "#E3B341";
+    public string TextColor { get; init; } = "#000000";
 }
 
 public sealed record RaceDockIdle
@@ -120,6 +126,8 @@ public sealed record RaceDockFlyoutState
     public string? TrackCondition { get; init; }
     public string? TrackLabel { get; init; }
     public string? TrackColor { get; init; }
+    /// <summary>The session on the flyout has reached the chequered flag.</summary>
+    public bool Finished { get; init; }
     public string? EmptyMessage { get; init; }
     public bool ShowManufacturerLogos { get; init; }
     public double Width { get; init; } = 460;

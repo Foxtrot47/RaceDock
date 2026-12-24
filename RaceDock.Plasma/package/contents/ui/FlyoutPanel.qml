@@ -152,12 +152,16 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
+                // A healthy live feed needs no badge, as on Windows: only a problem or a replay is
+                // worth the space.
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: !(panel.client && panel.client.connected)
+                        || (panel.state.viewMode || "live") !== "live"
                     implicitWidth: statusRow.implicitWidth + 10
-                    implicitHeight: 17
-                    radius: 4
-                    color: Qt.rgba(1, 1, 1, 0.07)
+                    implicitHeight: 24
+                    radius: 7
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.07)
 
                     Row {
                         id: statusRow
@@ -179,21 +183,35 @@ Item {
                                 if (!(panel.client && panel.client.connected))
                                     return "OFFLINE";
                                 const view = panel.state.viewMode || "live";
-                                return view === "scenario" ? "SCENARIO"
-                                    : view === "archive" ? "ARCHIVE" : "CONNECTED";
+                                return view === "scenario" ? "SCENARIO" : view === "archive" ? "ARCHIVE" : "";
                             }
                             color: Kirigami.Theme.disabledTextColor
-                            font.pixelSize: 7
-                            font.bold: true
+                            font.pixelSize: 9
+                            font.weight: Font.DemiBold
                         }
                     }
                 }
 
+                ChequeredFlag {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: panel.state.mode === "live" && panel.state.finished === true
+                    width: 72
+                    height: 24
+                    topLeftRadius: 7
+                    topRightRadius: 7
+                    bottomRightRadius: 7
+                    bottomLeftRadius: 7
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: "Chequered flag"
+                }
+
                 Rectangle {
-                    visible: !!panel.state.trackLabel && panel.state.trackLabel.length > 0
-                    width: Math.max(8, trackLabel.implicitWidth + 10)
-                    height: 19
-                    radius: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: panel.state.finished !== true
+                        && !!panel.state.trackLabel && panel.state.trackLabel.length > 0
+                    width: trackLabel.implicitWidth + 16
+                    height: 24
+                    radius: 7
                     color: panel.state.trackColor || "#5C606A"
 
                     RaceDockText {
@@ -201,8 +219,8 @@ Item {
                         anchors.centerIn: parent
                         text: panel.state.trackLabel || ""
                         color: "#FFFFFF"
-                        font.pixelSize: 7
-                        font.bold: true
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
                         maximumLineCount: 1
                     }
                 }

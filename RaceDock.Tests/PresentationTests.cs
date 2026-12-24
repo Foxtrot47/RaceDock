@@ -250,35 +250,42 @@ internal static class PresentationTests
         Equal("#CC283E", red.Alert!.Color);
         Equal("redFlag", red.Flag!.Kind);
         Equal("RED FLAG", red.Flag!.Label);
-        Equal("#CC283E", red.Flag!.Color);
+        Equal("RED", red.Flag!.Code);
+        Equal("#FFFFFF", red.Flag!.TextColor);
 
-        var yellow = RaceDockPresentationBuilder.BuildWidget(
-            snapshot with { TrackCondition = TrackCondition.FullCourseYellow }, Settings(), [],
-            Alert(AlertKind.FullCourseYellow), Now, Utc, testMode: false);
-        Equal("#DAA416", yellow.Alert!.Color);
-        Equal("FULL COURSE YELLOW", yellow.Flag!.Label);
+        // Every caution shares one amber strip and is told apart by the code written down it.
+        foreach (var (condition, code, label) in new[]
+        {
+            (TrackCondition.Yellow, "YEL", "YELLOW FLAG"),
+            (TrackCondition.DoubleYellow, "YEL", "DOUBLE YELLOW"),
+            (TrackCondition.FullCourseYellow, "FCY", "FULL COURSE YELLOW"),
+            (TrackCondition.SafetyCar, "SC", "SAFETY CAR"),
+            (TrackCondition.VirtualSafetyCar, "VSC", "VIRTUAL SAFETY CAR"),
+            (TrackCondition.VirtualSafetyCarEnding, "VSC", "VIRTUAL SAFETY CAR")
+        })
+        {
+            var caution = Widget(snapshot with { TrackCondition = condition }).Flag!;
+            Equal("caution", caution.Kind);
+            Equal(code, caution.Code);
+            Equal(label, caution.Label);
+            Equal("#E3B341", caution.Color);
+            Equal("#000000", caution.TextColor);
+        }
 
-        // Safety cars are modelled as an alert rather than a taskbar flag: the track is still racing green.
-        var safetyCar = RaceDockPresentationBuilder.BuildWidget(
-            snapshot with { TrackCondition = TrackCondition.VirtualSafetyCar }, Settings(), [],
-            Alert(AlertKind.SafetyCar), Now, Utc, testMode: false);
-        Equal("#D27719", safetyCar.Alert!.Color);
-        Equal<RaceDockFlag?>(null, safetyCar.Flag);
-        Equal("VSC", safetyCar.TrackLabel);
-        Equal("VSC ENDING", RaceDockPresentationBuilder.BuildWidget(
-            snapshot with { TrackCondition = TrackCondition.VirtualSafetyCarEnding }, Settings(), [],
-            Alert(AlertKind.VirtualSafetyCarEnding), Now, Utc, testMode: false).TrackLabel);
+        // The finish belongs to the session on the widget. A chequered alert from another feed must not mark it.
+        Equal<RaceDockFlag?>(null, Widget(snapshot, Alert(AlertKind.Chequered)).Flag);
+        var finished = Widget(snapshot with { Lifecycle = SessionLifecycle.Ended }, Alert(AlertKind.Chequered)).Flag!;
+        Equal("finished", finished.Kind);
+        Equal("CHEQUERED FLAG", finished.Label);
+        Equal<string?>(null, finished.Code);
+        Equal("Chequered flag", finished.Detail);
+        True(Flyout(snapshot with { Lifecycle = SessionLifecycle.Ended }, Settings()).Finished);
+        False(Flyout(snapshot, Settings()).Finished);
 
-        // A chequered flag is transient: the track returns to green while the flag is still shown.
-        var chequered = RaceDockPresentationBuilder.BuildWidget(
-            snapshot with { TrackCondition = TrackCondition.AllClear }, Settings(), [],
-            Alert(AlertKind.Chequered), Now, Utc, testMode: false);
-        Equal("chequered", chequered.Flag!.Kind);
-        Equal("CHEQUERED", chequered.Flag!.Label);
-        Equal("#E8E8E8", chequered.Flag!.Color);
-        Equal("Chequered flag", chequered.Flag!.Detail);
-        Equal("fastestLap", RaceDockPresentationBuilder.BuildWidget(
-            snapshot, Settings(), [], Alert(AlertKind.FastestLap), Now, Utc, testMode: false).Alert!.Kind);
+        // A rally stage has no track-wide flag to report.
+        Equal<RaceDockFlag?>(null, Widget(Snapshot(Championship.WorldRallyChampionship, Standing(1, "ROV"))
+            with { TrackCondition = TrackCondition.RedFlag }).Flag);
+        Equal("fastestLap", Widget(snapshot, Alert(AlertKind.FastestLap)).Alert!.Kind);
     }
 
     public static void NascarRowsFollowTheWindowsColumns()
@@ -495,6 +502,9 @@ internal static class PresentationTests
 
     private static RaceDockFlyoutState Flyout(TimingSnapshot snapshot, UserSettings settings) =>
         RaceDockPresentationBuilder.BuildFlyout(snapshot, settings, [], null, Now, Utc);
+
+    private static RaceDockWidgetState Widget(TimingSnapshot snapshot, RaceAlert? alert = null) =>
+        RaceDockPresentationBuilder.BuildWidget(snapshot, Settings(), [], alert, Now, Utc, testMode: false);
 
     private static RaceAlert Alert(AlertKind kind) =>
         new(kind, 10, kind is AlertKind.RedFlag, kind.ToString(), "Chequered flag", 57, Now, $"test:{kind}");

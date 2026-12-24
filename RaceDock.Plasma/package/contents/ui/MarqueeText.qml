@@ -18,6 +18,8 @@ Item {
     // A text item has no height of its own, so give the marquee a sensible implicit height; a
     // layout that does not set one would otherwise treat it as zero-height.
     implicitHeight: Math.ceil(pixelSize * 1.4)
+    /// The text's natural width, so a strip can size itself to the label before it has to scroll.
+    implicitWidth: Math.ceil(label.implicitWidth)
 
     clip: true
 

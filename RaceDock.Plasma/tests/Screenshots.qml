@@ -143,7 +143,7 @@ TestCase {
         wait(600);
         grab(panelFrame, "panel-single-row.png");
 
-        // The flag chip shares the combined line, so check it does not push the cells around.
+        // The flag strip sits left of the combined line, so check it does not push the cells around.
         let answered = false;
         client.command("trigger", "yellow", result => { answered = true; });
         tryVerify(function() { return answered; }, 3000);
@@ -171,7 +171,7 @@ TestCase {
         grab(panelFrame, "panel.png");
         grab(flyoutFrame, "flyout.png");
 
-        // Track flags render as a chip in the panel strip; race-control alerts add a border.
+        // Track flags render as a lettered strip on the panel strip's left edge.
         if (client.widgetState.mode !== "live")
             return;
 

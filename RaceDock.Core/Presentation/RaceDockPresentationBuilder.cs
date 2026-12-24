@@ -32,6 +32,9 @@ public static class RaceDockPresentationBuilder
         string? viewMode = null)
     {
         var display = settings.DisplayFor(snapshot?.Championship ?? Championship.Formula1);
+        // A Formula E duel is a two-car session, so the strip has no other positions to hold open.
+        var cellCount = snapshot is not null && IsDuel(snapshot)
+            ? Math.Min(2, snapshot.Competitors.Count) : display.TaskbarCompetitorCount;
         var mode = IsLive(snapshot) ? "live" : "hidden";
         RaceDockIdle? idle = null;
 
@@ -60,12 +63,12 @@ public static class RaceDockPresentationBuilder
             Accent = ChampionshipAccent(snapshot?.Championship ?? Championship.Unknown),
             Alert = alert is null ? null : BuildAlert(alert),
             Flag = snapshot is null ? null : BuildFlag(snapshot, alert),
-            Competitors = snapshot is null ? [] : BuildWidgetCompetitors(snapshot, display, settings),
+            Competitors = snapshot is null ? [] : BuildWidgetCompetitors(snapshot, cellCount),
             Idle = idle,
             Display = new RaceDockDisplay
             {
                 SingleRow = settings.UseSingleRowTaskbar,
-                CompetitorCount = display.TaskbarCompetitorCount,
+                CompetitorCount = cellCount,
                 ShowNextSessionWhenIdle = settings.ShowNextSessionWhenIdle,
                 Animations = settings.InterfaceAnimations,
                 PositionColors = display.FlyoutShowPositionColors,
@@ -151,8 +154,9 @@ public static class RaceDockPresentationBuilder
             Progress = SessionProgress(snapshot),
             Connection = snapshot.ConnectionState.ToString(),
             TrackCondition = snapshot.TrackCondition.ToString(),
-            TrackLabel = TrackLabel(snapshot.TrackCondition),
+            TrackLabel = snapshot.TrackCondition == TrackCondition.Unknown ? "TRACK —" : TrackLabel(snapshot.TrackCondition),
             TrackColor = TrackColor(snapshot.TrackCondition),
+            Finished = snapshot.Lifecycle == SessionLifecycle.Ended,
             ShowManufacturerLogos = display.FlyoutUseManufacturerLogos,
             Width = width,
             Height = height,
@@ -392,12 +396,8 @@ public static class RaceDockPresentationBuilder
 
     private static IReadOnlyList<RaceDockCompetitor> BuildWidgetCompetitors(
         TimingSnapshot snapshot,
-        ChampionshipDisplaySettings display,
-        UserSettings settings)
+        int count)
     {
-        var duel = snapshot.Championship == Championship.FormulaE &&
-            snapshot.Session.Contains("Duel", StringComparison.OrdinalIgnoreCase);
-        var count = duel ? 2 : display.TaskbarCompetitorCount;
         return [.. snapshot.Competitors
             .OrderBy(standing => standing.Position)
             .Take(count)
@@ -495,37 +495,52 @@ public static class RaceDockPresentationBuilder
         }
     };
 
+    /// <summary>
+    /// The flag strip follows the selected snapshot alone. The alert arbiter is shared across feeds, so a transient
+    /// chequered alert could otherwise mark a different championship's session; it only supplies the finish's detail.
+    /// </summary>
     private static RaceDockFlag? BuildFlag(TimingSnapshot snapshot, RaceAlert? alert)
     {
-        // A feed-dump replay publishes snapshots without their original alert history, so an ended
-        // snapshot is the only signal that the session reached the chequered flag.
-        AlertKind? flag = snapshot.TrackCondition switch
+        if (IsRally(snapshot)) return null;
+        var badge = TaskbarFlagDisplay.Badge(snapshot.TrackCondition, finished: snapshot.Lifecycle == SessionLifecycle.Ended);
+        return badge.Strip switch
         {
-            TrackCondition.RedFlag => AlertKind.RedFlag,
-            TrackCondition.DoubleYellow => AlertKind.DoubleYellow,
-            TrackCondition.Yellow => AlertKind.Yellow,
-            TrackCondition.FullCourseYellow => AlertKind.FullCourseYellow,
-            _ when alert?.Kind == AlertKind.Chequered || snapshot.Lifecycle == SessionLifecycle.Ended => AlertKind.Chequered,
+            TaskbarFlagStrip.Caution => new RaceDockFlag
+            {
+                Kind = "caution",
+                Label = CautionTitle(snapshot.TrackCondition),
+                Code = badge.Code,
+                Color = "#E3B341",
+                TextColor = "#000000"
+            },
+            // White reads better on this red than the contrast ratio predicts.
+            TaskbarFlagStrip.RedFlag => new RaceDockFlag
+            {
+                Kind = "redFlag",
+                Label = "RED FLAG",
+                Code = badge.Code,
+                Color = "#F85149",
+                TextColor = "#FFFFFF"
+            },
+            TaskbarFlagStrip.Finished => new RaceDockFlag
+            {
+                Kind = "finished",
+                Label = "CHEQUERED FLAG",
+                Detail = alert?.Kind == AlertKind.Chequered ? alert.Detail : null,
+                Color = "#FFFFFF"
+            },
             _ => null
         };
-        if (flag is not { } kind) return null;
-        var (label, color) = kind switch
-        {
-            AlertKind.RedFlag => ("RED FLAG", "#CC283E"),
-            AlertKind.DoubleYellow => ("DOUBLE YELLOW", "#DAA416"),
-            AlertKind.Yellow => ("YELLOW", "#DAA416"),
-            AlertKind.FullCourseYellow => ("FULL COURSE YELLOW", "#DAA416"),
-            AlertKind.Chequered => ("CHEQUERED", "#E8E8E8"),
-            _ => ("FLAG", "#DAA416")
-        };
-        return new RaceDockFlag
-        {
-            Kind = ToCamelCase(kind.ToString()),
-            Label = label,
-            Detail = kind == AlertKind.Chequered ? alert?.Detail : null,
-            Color = color
-        };
     }
+
+    private static string CautionTitle(TrackCondition condition) => condition switch
+    {
+        TrackCondition.DoubleYellow => "DOUBLE YELLOW",
+        TrackCondition.FullCourseYellow => "FULL COURSE YELLOW",
+        TrackCondition.SafetyCar => "SAFETY CAR",
+        TrackCondition.VirtualSafetyCar or TrackCondition.VirtualSafetyCarEnding => "VIRTUAL SAFETY CAR",
+        _ => "YELLOW FLAG"
+    };
 
     private static bool IsLive(TimingSnapshot? snapshot) =>
         snapshot is not null &&
@@ -583,6 +598,11 @@ public static class RaceDockPresentationBuilder
 
     private static bool IsNascar(Championship championship) => championship is
         Championship.NascarCup or Championship.NascarXfinity or Championship.NascarTrucks;
+
+    private static bool IsDuel(TimingSnapshot snapshot) =>
+        snapshot.Championship == Championship.FormulaE &&
+        snapshot.Session.Contains("Duel", StringComparison.OrdinalIgnoreCase);
+
     private static string TrackLabel(TrackCondition condition) => condition switch
     {
         TrackCondition.Yellow => "YELLOW",

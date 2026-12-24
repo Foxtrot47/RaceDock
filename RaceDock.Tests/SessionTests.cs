@@ -38,8 +38,8 @@ internal static class SessionTests
             // The alert is live immediately; the snapshot carrying the track state lands on the next render tick.
             Equal("yellow", session.Widget.Alert?.Kind);
             WaitFor(() => session.Widget.TrackCondition == "Yellow", TimeSpan.FromSeconds(5));
-            WaitFor(() => session.Widget.Flag?.Kind == "yellow", TimeSpan.FromSeconds(5));
-            Equal("YELLOW", session.Widget.Flag?.Label);
+            WaitFor(() => session.Widget.Flag?.Kind == "caution", TimeSpan.FromSeconds(5));
+            Equal("YEL", session.Widget.Flag?.Code);
 
             // Unknown commands and arguments are rejected as data, never as exceptions on the wire.
             var unknownCommand = Command(session, "nonsense");
@@ -172,8 +172,8 @@ internal static class SessionTests
             Equal(10, session.Flyout.Rows[0].Lap);
 
             True(Ok(Command(session, "step")));
-            Equal("chequered", session.Widget.Flag?.Kind);
-            Equal("CHEQUERED", session.Widget.Flag?.Label);
+            Equal("finished", session.Widget.Flag?.Kind);
+            True(session.Flyout.Finished);
             // A finished archive keeps its final classification on screen instead of emptying the flyout.
             Equal("live", session.Flyout.Mode);
             Equal(10, session.Flyout.Rows[0].Lap);
