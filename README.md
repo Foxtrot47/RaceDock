@@ -50,6 +50,62 @@ For a portable installation:
 3. Extract it to a folder you plan to keep.
 4. Run `RaceDock.exe`.
 
+## Linux (KDE Plasma 6)
+
+RaceDock also has a Plasma 6 front end: a compact panel strip and a classification flyout, backed by a
+headless .NET sidecar that reuses the same `RaceDock.Core` library as the Windows app.
+
+Requirements:
+
+- KDE Plasma 6 on a Wayland or X11 session.
+- The .NET 10 SDK to build, or the .NET 10 runtime for an already-published copy.
+- `kpackagetool6` from your distribution's Plasma packages.
+
+From a checkout:
+
+```bash
+scripts/install-linux.sh
+```
+
+The script publishes `RaceDock.Linux`, installs it under `~/.local/share/racedock`, adds a wrapper at
+`~/.local/bin/racedock-service`, registers D-Bus activation, and installs the applet with
+`kpackagetool6`. Add **RaceDock** from *Add Widgets* if it is not on the panel yet. Pass `--systemd`
+to also install a systemd user unit, or `--no-applet` for the sidecar only.
+
+`scripts/uninstall-linux.sh` removes it again; add `--purge` to delete settings and logs as well.
+
+- **General** in the applet's configuration covers rotation speed, single-row panel mode, idle
+  behaviour, animations, the stale-data timeout, and restoring defaults. Each championship has its own
+  page with the live-timing power switch, competitor counts, manufacturer logos, widget/flyout
+  options, position colours, sector mode, and column order and visibility. **Testing** starts the demo
+  scenario, returns to live timing, replays a feed dump, and refreshes the calendar. Changes are sent
+  to the running service immediately.
+- Settings and logs live in `~/.local/share/RaceDock` (`Logs/app.ndjson`, one JSON object per line). The
+  sidecar starts on demand through D-Bus, so there is nothing to launch by hand.
+- The Linux front end is new. Live timing, archive replay, and the deterministic scenario all run
+  through the shared session layer, and the panel strip, popup, pinned flyout, and settings dialog
+  have been exercised on a real Plasma 6 session. Multi-monitor and 1440p layouts are still being
+  verified, and the panel strip targets a horizontal panel; vertical panels are not supported yet.
+
+The sidecar can also be run by hand for diagnostics:
+
+```bash
+racedock-service --print-state                 # one widget + flyout JSON snapshot, then exit
+racedock-service --archive race.ndjson         # replay a captured feed dump
+racedock-service --dump-feed ~/RaceDock/dumps  # record every live feed payload for later replay
+```
+
+`--dump-feed` writes one `<feed>.ndjson` per source into a timestamped folder, and
+`--archive` replays any of those files through the same presentation path
+the applet polls.
+
+When several series are live, the flyout lists them as tabs, as on Windows: pick one to look at it, or
+**Auto** to follow the panel. Pinning the flyout holds it on the series it is showing while the panel
+keeps rotating.
+
+The Windows app is unaffected: `RaceDock.Core` stays toolkit-neutral and has no Linux-only
+dependencies, so both front ends consume the same feed, settings, and presentation code.
+
 ## Using it
 
 RaceDock sits in the notification area. Double-click its icon, or pick **Settings** from its menu.

@@ -242,6 +242,25 @@ internal static class FeedServerTests
         finally { Directory.Delete(folder, true); }
     }
 
+    /// <summary>Serves three championships at once, for a test that needs more than one live series.</summary>
+    internal static void WithThreeStreams(Action<Uri> body)
+    {
+        var folder = Directory.CreateTempSubdirectory("RaceDock-FeedSession-").FullName;
+        try
+        {
+            var f1 = Path.Combine(folder, "formula1.ndjson");
+            WriteDump(f1, [Raw(Recorded, F1Initial()), Raw(Recorded.AddSeconds(1), F1Delta(3))]);
+            var gtwc = Path.Combine(folder, "gtwc.ndjson");
+            WriteGtwcDump(gtwc);
+            var nascar = Path.Combine(folder, "nascar.ndjson");
+            WriteNascarDump(nascar);
+            var host = StartHost(("f1", f1), ("gtwc", gtwc), ("nascar", nascar));
+            try { body(host.BaseAddress); }
+            finally { host.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     private static FeedServerHost StartHost(params (string Feed, string Path)[] dumps)
     {
         var host = FeedServerHost.Create(new FeedServerOptions
