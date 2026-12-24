@@ -429,7 +429,9 @@ public sealed class RaceDockSession : IAsyncDisposable
                 if (_currentSnapshot is null && _settings.ShowNextSessionWhenIdle)
                 {
                     var now = _clock.UtcNow;
-                    if (_upcoming.Count == 0 || _upcoming.Any(session => !session.IsAhead(now, _timeZone)))
+                    DropWaitingSessionsThatReported(now);
+                    if (_schedule.HasUpcomingFailures || _upcoming.Count == 0 ||
+                        _upcoming.Any(session => !NextSessionDisplay.IsScheduled(session, now, _timeZone)))
                         await RefreshScheduleAsync();
                     else
                         BuildState();
@@ -477,6 +479,24 @@ public sealed class RaceDockSession : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// A session that has started is waiting for its timing; the moment that timing reports, the live classification
+    /// owns the widget and the waiting row is done. Sessions still ahead keep their place.
+    /// </summary>
+    private void DropWaitingSessionsThatReported(DateTimeOffset now)
+    {
+        lock (_renderGate)
+        {
+            var reported = _latestSnapshots.Values
+                .Where(snapshot => snapshot.Lifecycle == SessionLifecycle.Live)
+                .Select(snapshot => snapshot.Championship)
+                .ToHashSet();
+            if (reported.Count > 0)
+                _upcoming = [.. _upcoming.Where(session =>
+                    !(reported.Contains(session.Championship) && NextSessionDisplay.IsWaiting(session, now)))];
+        }
+    }
+
     private async Task RefreshScheduleAsyncIfIdle()
     {
         if (!_settings.ShowNextSessionWhenIdle) return;
@@ -490,7 +510,17 @@ public sealed class RaceDockSession : IAsyncDisposable
         try
         {
             var sessions = await _schedule.GetUpcomingAsync(EnabledChampionships(_settings), _lifetime.Token);
-            _upcoming = NextSessionDisplay.Schedule(sessions, _clock.UtcNow, _timeZone);
+            var now = _clock.UtcNow;
+            var refreshed = NextSessionDisplay.Schedule(sessions, now, _timeZone);
+            lock (_renderGate)
+            {
+                // Calendars publish only the sessions that have not started, so one that has just gone due would
+                // vanish from the list while its timing has not arrived.
+                var waiting = _upcoming.Where(session =>
+                    NextSessionDisplay.IsWaiting(session, now) && !refreshed.Contains(session));
+                _upcoming = [.. waiting, .. refreshed];
+            }
+            DropWaitingSessionsThatReported(now);
             BuildState();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
