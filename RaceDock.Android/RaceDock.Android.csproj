@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android36.0</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Not RaceDock.Android: that namespace would hide the platform's own Android namespace. -->
+    <RootNamespace>RaceDock.Mobile</RootNamespace>
+    <ApplicationId>org.foxtrot47.racedock</ApplicationId>
+    <ApplicationDisplayVersion>$(VersionPrefix)</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+    <!-- Builds one ABI while developing, for example -p:DevAbi=x64 for the emulator. -->
+    <RuntimeIdentifiers Condition="'$(DevAbi)' != ''">android-$(DevAbi)</RuntimeIdentifiers>
+    <!-- A trimmed project otherwise restores a runtime for the build machine, which does not exist for Mono. -->
+    <UseDefaultPublishRuntimeIdentifier>false</UseDefaultPublishRuntimeIdentifier>
+    <!-- With marshal methods on, a second release build over the first one succeeds but crashes at launch. -->
+    <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
+    <AndroidLinkTool Condition="'$(Configuration)' == 'Release'">r8</AndroidLinkTool>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RaceDock.Core/RaceDock.Core.csproj" />
+    <PackageReference Include="Xamarin.Google.Android.Material" Version="1.13.0.2" />
+  </ItemGroup>
+</Project>

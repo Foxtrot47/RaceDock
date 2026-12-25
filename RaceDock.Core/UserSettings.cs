@@ -389,29 +389,40 @@ public sealed record UserSettings
         _ => false
     };
 
-    private UserSettings WithChampionshipDisabled(Championship championship) => championship switch
+    private UserSettings WithChampionshipPower(Championship championship, bool enabled) => championship switch
     {
-        Championship.Formula1 => this with { EnableFormula1 = false },
-        Championship.Formula2 => this with { EnableFormula2 = false },
-        Championship.Formula3 => this with { EnableFormula3 = false },
-        Championship.F1Academy => this with { EnableF1Academy = false },
-        Championship.MotoGp => this with { EnableMotoGp = false },
-        Championship.Moto2 => this with { EnableMoto2 = false },
-        Championship.Moto3 => this with { EnableMoto3 = false },
-        Championship.GtWorldChallengeEurope => this with { EnableGtWorldChallengeEurope = false },
-        Championship.WorldEnduranceChampionship => this with { EnableWec = false },
-        Championship.EuropeanLeMansSeries => this with { EnableElms = false },
-        Championship.MichelinLeMansCup => this with { EnableMichelinLeMansCup = false },
-        Championship.WorldRallyChampionship => this with { EnableWrc = false },
-        Championship.Imsa => this with { EnableImsa = false },
-        Championship.FormulaE => this with { EnableFormulaE = false },
-        Championship.Dtm => this with { EnableDtm = false },
-        Championship.IndyCar => this with { EnableIndyCar = false },
-        Championship.NascarCup => this with { EnableNascarCup = false },
-        Championship.NascarXfinity => this with { EnableNascarXfinity = false },
-        Championship.NascarTrucks => this with { EnableNascarTrucks = false },
+        Championship.Formula1 => this with { EnableFormula1 = enabled },
+        Championship.Formula2 => this with { EnableFormula2 = enabled },
+        Championship.Formula3 => this with { EnableFormula3 = enabled },
+        Championship.F1Academy => this with { EnableF1Academy = enabled },
+        Championship.MotoGp => this with { EnableMotoGp = enabled },
+        Championship.Moto2 => this with { EnableMoto2 = enabled },
+        Championship.Moto3 => this with { EnableMoto3 = enabled },
+        Championship.GtWorldChallengeEurope => this with { EnableGtWorldChallengeEurope = enabled },
+        Championship.WorldEnduranceChampionship => this with { EnableWec = enabled },
+        Championship.EuropeanLeMansSeries => this with { EnableElms = enabled },
+        Championship.MichelinLeMansCup => this with { EnableMichelinLeMansCup = enabled },
+        Championship.WorldRallyChampionship => this with { EnableWrc = enabled },
+        Championship.Imsa => this with { EnableImsa = enabled },
+        Championship.FormulaE => this with { EnableFormulaE = enabled },
+        Championship.Dtm => this with { EnableDtm = enabled },
+        Championship.IndyCar => this with { EnableIndyCar = enabled },
+        Championship.NascarCup => this with { EnableNascarCup = enabled },
+        Championship.NascarXfinity => this with { EnableNascarXfinity = enabled },
+        Championship.NascarTrucks => this with { EnableNascarTrucks = enabled },
         _ => this
     };
+
+    /// <summary>
+    /// Turns one championship on or off. Hiding and disabling move together, because a hidden championship is
+    /// disabled again when the settings are normalized.
+    /// </summary>
+    public UserSettings WithChampionship(Championship championship, bool enabled)
+    {
+        var hidden = AllChampionships.Where(item => !IsChampionshipVisible(item) && item != championship);
+        if (!enabled) hidden = hidden.Append(championship);
+        return WithChampionshipPower(championship, enabled) with { HiddenChampionships = [.. hidden] };
+    }
 
     public bool HasEnabledStream => EnableFormula1 || EnableFormula2 || EnableFormula3 || EnableF1Academy || EnableMotoGp || EnableMoto2 || EnableMoto3 || EnableGtWorldChallengeEurope || EnableWec || EnableElms || EnableMichelinLeMansCup || EnableWrc || EnableImsa || EnableFormulaE || EnableDtm || EnableIndyCar || EnableNascarCup || EnableNascarXfinity || EnableNascarTrucks;
     public ChampionshipDisplaySettings DisplayFor(Championship championship) =>
@@ -434,7 +445,7 @@ public sealed record UserSettings
             WidgetPosition = Enum.IsDefined(WidgetPosition) ? WidgetPosition : TaskbarWidgetPosition.LeftOfStart,
             ChampionshipDisplay = (ChampionshipDisplay ?? ChampionshipDisplayProfiles.Create(legacyDisplay)).Normalize()
         };
-        foreach (var championship in hidden) normalized = normalized.WithChampionshipDisabled(championship);
+        foreach (var championship in hidden) normalized = normalized.WithChampionshipPower(championship, enabled: false);
         // Turning every championship off is a valid idle state: nothing is fetched and the widget stays hidden.
         return normalized;
     }

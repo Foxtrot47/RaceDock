@@ -1,0 +1,57 @@
+name: Android
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Install JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install the Android workload
+        run: dotnet workload install android
+
+      # The runner image ships the Android SDK; this adds the platform the project targets if it is missing.
+      - name: Install Android dependencies
+        run: >
+          dotnet build RaceDock.Android/RaceDock.Android.csproj -t:InstallAndroidDependencies
+          -p:AcceptAndroidSDKLicenses=true -p:AndroidSdkDirectory="$ANDROID_HOME"
+
+      # A release build also runs the trimmer and R8, which can break code that a debug build accepts.
+      - name: Build the release APK
+        run: dotnet build RaceDock.Android/RaceDock.Android.csproj -c Release -p:AndroidSdkDirectory="$ANDROID_HOME"
+
+      # Signed with a throwaway debug key, so it can be tried but not published.
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: racedock-android
+          path: RaceDock.Android/bin/Release/net10.0-android36.0/*-Signed.apk

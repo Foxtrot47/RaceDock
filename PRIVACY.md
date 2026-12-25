@@ -1,8 +1,8 @@
 # RaceDock Privacy Policy
 
-Effective date: August 24, 2026
+Effective date: December 25, 2026
 
-RaceDock is a Windows desktop application that displays public motorsport timing information. This policy explains the data RaceDock accesses and stores.
+RaceDock is an application for Windows, Linux and Android that displays public motorsport timing information. This policy explains the data RaceDock accesses and stores.
 
 ## Personal information
 
@@ -10,11 +10,11 @@ RaceDock does not require an account and does not ask for or intentionally colle
 
 ## Data stored on your device
 
-RaceDock stores application settings, technical logs, and crash-recovery information under `%LocalAppData%\RaceDock`. These files remain on your device unless you choose to share them. Technical logs can contain timestamps, enabled timing-source names, error details, and bounded excerpts of public timing-feed responses. They are used to operate and diagnose the application.
+RaceDock stores application settings, technical logs, and crash-recovery information under `%LocalAppData%\RaceDock` on Windows, `~/.local/share/RaceDock` on Linux, and in the app's private storage on Android. These files remain on your device unless you choose to share them. Technical logs can contain timestamps, enabled timing-source names, error details, and bounded excerpts of public timing-feed responses. They are used to operate and diagnose the application.
 
 RaceDock also provides an optional diagnostic feed recorder. It runs only when you enable it and writes public timing-feed data to a folder you select.
 
-You can remove RaceDock's locally stored data by deleting the `%LocalAppData%\RaceDock` folder. Uninstalling the application may not automatically remove this folder.
+You can remove RaceDock's locally stored data by deleting the `%LocalAppData%\RaceDock` folder. Uninstalling the desktop application may not automatically remove this folder. On Android, clearing the app's storage or uninstalling it removes the data. The app does not take part in Android's cloud backup.
 
 ## Network connections and third-party services
 

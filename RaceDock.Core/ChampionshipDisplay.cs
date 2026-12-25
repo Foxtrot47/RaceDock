@@ -41,9 +41,15 @@ public static class ChampionshipDisplay
     /// Shared-entry championships identify the car as well as its active driver in the flyout, and NASCAR fans
     /// know an entry by its number first.
     /// </summary>
-    public static string FlyoutDriverName(Championship championship, CompetitorStanding standing)
+    public static string FlyoutDriverName(Championship championship, CompetitorStanding standing) =>
+        WithCarNumber(championship, standing, string.IsNullOrWhiteSpace(standing.Name) ? standing.Code : standing.Name, "  ");
+
+    /// <summary>The same identity in its shortest form, for a surface too narrow for names: "VER", or "#51 GIO".</summary>
+    public static string CompactDriverName(Championship championship, CompetitorStanding standing) =>
+        WithCarNumber(championship, standing, string.IsNullOrWhiteSpace(standing.Code) ? standing.Name : standing.Code, " ");
+
+    private static string WithCarNumber(Championship championship, CompetitorStanding standing, string name, string separator)
     {
-        var name = string.IsNullOrWhiteSpace(standing.Name) ? standing.Code : standing.Name;
         if (championship is not (Championship.WorldEnduranceChampionship or Championship.Imsa or
             Championship.GtWorldChallengeEurope or Championship.EuropeanLeMansSeries or Championship.MichelinLeMansCup or
             Championship.NascarCup or Championship.NascarXfinity or Championship.NascarTrucks))
@@ -51,7 +57,7 @@ public static class ChampionshipDisplay
         if (string.IsNullOrWhiteSpace(standing.CarNumber)) return name;
         var number = standing.CarNumber.Trim().TrimStart('#');
         if (number.Length == 0) return name;
-        return name == number || name == "#" + number ? $"#{number}" : $"#{number}  {name}";
+        return name == number || name == "#" + number ? $"#{number}" : $"#{number}{separator}{name}";
     }
 
     public static string CompactCategory(Championship championship, string? category)

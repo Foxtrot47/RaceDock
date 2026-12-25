@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="launcher_background">#0F1720</color>
+  <!-- The palette below Android 12, where there are no wallpaper colours. Seeded from the icon's red. -->
+  <color name="rd_primary">#B90A30</color>
+  <color name="rd_on_primary">#FFFFFF</color>
+  <color name="rd_primary_container">#FFDADB</color>
+  <color name="rd_on_primary_container">#40000B</color>
+  <color name="rd_secondary">#765658</color>
+  <color name="rd_secondary_container">#FFDADB</color>
+  <color name="rd_on_secondary_container">#2C1517</color>
+  <color name="rd_surface">#FFF8F7</color>
+  <color name="rd_on_surface">#22191A</color>
+  <color name="rd_on_surface_variant">#524344</color>
+  <color name="rd_surface_container_low">#FEF0F0</color>
+  <color name="rd_surface_container">#F8EAEA</color>
+  <color name="rd_surface_container_high">#F2E5E5</color>
+  <color name="rd_surface_container_highest">#ECDFDF</color>
+  <color name="rd_outline_variant">#D7C1C2</color>
+</resources>

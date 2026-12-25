@@ -51,6 +51,31 @@ Do not assume the shell is Bash just because the workspace is Linux; check the s
 - **Settings UI is a client, not `plasmoid.configuration`:** the applet's config pages load `GetSettings`, edit a deep copy, and send the whole document back through `ApplySettings`. `main.xml` exists only so Plasma offers the Configure action; the real settings file belongs to the service so Windows and Plasma share it.
 - **Windows app untouched for now:** the new Core presentation/session code is additive. Refactoring WPF to consume it is a later, separate task.
 
+## Android front end
+
+`RaceDock.Android` is a .NET for Android app (C#, Android Views, Material 3) that hosts `RaceDockSession` in-process.
+Status (2026-12-25): the full app (live, schedule, settings) works; notifications, background alerts and the widget are next.
+
+- `SessionHost.cs` owns the single session. `MainActivity` holds it while visible; feeds stop 10 s after it leaves.
+- The app keeps Core's flyout pinned (`flyoutPin true`), so the screen stays on one series and always offers the others.
+- `Ui/ColumnPlan.cs` decides which of the user's columns fit beside the driver; portrait drops the rest.
+  Portrait shows the short form (`RaceDockRow.ShortName`, no team line, rows do not expand); landscape shows full names
+  and teams, and moves columns that do not fit to an expandable row.
+- `scripts/android/make-assets.sh` renders the logos and launcher icon. Run it when a logo changes; a Core test checks it.
+- Debug builds accept `adb shell am start -n org.foxtrot47.racedock/.MainActivity --es feedServer http://10.0.2.2:<port>`
+  to use `RaceDock.FeedServer` on the host.
+
+Gotchas:
+
+- Inflate a fragment's layout in `OnCreateView`. Passing it to the base constructor works until Android recreates the
+  fragment through its Java constructor, which leaves a blank screen after a rotation or theme change.
+- Do not pass `RuntimeIdentifier(s)` or `IntermediateOutputPath` on the command line: they leak into Core's build. Use `DevAbi`.
+- Keep `AndroidEnableMarshalMethods` off. With it on, an incremental release build reports success and then crashes at
+  launch with `UnsatisfiedLinkError ... n_onCreate` (.NET Android 36.1.2). Launch every release APK before shipping it.
+- The namespace is `RaceDock.Mobile`, because `RaceDock.Android` would hide the platform's `Android` namespace.
+- Fast deployment (`-t:Install`) stalled for minutes and left stale assemblies in `files/.__override__`, which then replace
+  the APK's own. Build with `-p:EmbedAssembliesIntoApk=true` and `adb install -r`; uninstall first if new code does not show.
+
 ## D-Bus contract
 
 Service: `org.foxtrot47.RaceDock`
