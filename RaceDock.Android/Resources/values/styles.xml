@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- RaceDockApp replaces these colours with the wallpaper's on Android 12 and later. -->
+  <style name="Theme.RaceDock" parent="Theme.Material3.DayNight.NoActionBar">
+    <item name="colorPrimary">@color/rd_primary</item>
+    <item name="colorOnPrimary">@color/rd_on_primary</item>
+    <item name="colorPrimaryContainer">@color/rd_primary_container</item>
+    <item name="colorOnPrimaryContainer">@color/rd_on_primary_container</item>
+    <item name="colorSecondary">@color/rd_secondary</item>
+    <item name="colorSecondaryContainer">@color/rd_secondary_container</item>
+    <item name="colorOnSecondaryContainer">@color/rd_on_secondary_container</item>
+    <item name="android:colorBackground">@color/rd_surface</item>
+    <item name="colorSurface">@color/rd_surface</item>
+    <item name="colorOnSurface">@color/rd_on_surface</item>
+    <item name="colorOnSurfaceVariant">@color/rd_on_surface_variant</item>
+    <item name="colorSurfaceContainerLow">@color/rd_surface_container_low</item>
+    <item name="colorSurfaceContainer">@color/rd_surface_container</item>
+    <item name="colorSurfaceContainerHigh">@color/rd_surface_container_high</item>
+    <item name="colorSurfaceContainerHighest">@color/rd_surface_container_highest</item>
+    <item name="colorOutlineVariant">@color/rd_outline_variant</item>
+  </style>
+</resources>

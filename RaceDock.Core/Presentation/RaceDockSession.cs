@@ -104,6 +104,12 @@ public sealed class RaceDockSession : IAsyncDisposable
     public RaceDockWidgetState Widget { get { lock (_stateGate) return _widget; } }
     public RaceDockFlyoutState Flyout { get { lock (_stateGate) return _flyout; } }
 
+    /// <summary>The published schedule as of now, available while a classification owns the flyout too.</summary>
+    public IReadOnlyList<RaceDockScheduleItem> Schedule
+    {
+        get { lock (_renderGate) return RaceDockPresentationBuilder.BuildSchedule(_upcoming, _clock.UtcNow, _timeZone); }
+    }
+
     public bool TestMode => _source is ITimingPlaybackSource;
     public ITimingScenarioSource? Scenario => _source as ITimingScenarioSource;
     public ITimingPlaybackSource? Playback => _source as ITimingPlaybackSource;

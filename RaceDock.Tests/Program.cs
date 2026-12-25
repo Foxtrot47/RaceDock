@@ -188,6 +188,8 @@ var tests = new (string Name, Action Run)[]
     ("the championship decides which mark identifies an entry", PresentationTests.ChampionshipDecidesWhichMarkIdentifiesAnEntry),
     ("feed tabs follow the directory and the panel", PresentationTests.FeedTabsFollowTheDirectoryAndThePanel),
     ("the Plasma package covers every championship and logo", PresentationTests.PlasmaPackageCoversEveryChampionshipAndLogo),
+    ("the Android app ships every logo", PresentationTests.AndroidAppShipsEveryLogo),
+    ("turning a championship on or off survives normalizing", PresentationTests.TurningAChampionshipOnOrOffSurvivesNormalizing),
     ("the flyout holds a feed while the widget rotates", SessionTests.FlyoutHoldsAFeedWhileTheWidgetRotates),
     ("a pinned flyout follows a source change", SessionTests.APinnedFlyoutFollowsASourceChange),
     ("idle widget and schedule flyout word the next session", PresentationTests.ScheduleWordingAndCountdowns),
@@ -1975,6 +1977,8 @@ static void SharedEntryNumbers()
         Championship.NascarCup, Championship.NascarXfinity, Championship.NascarTrucks })
     {
         Equal("#006  Laurens Vanthoor", ChampionshipDisplay.FlyoutDriverName(championship, standing));
+        Equal("#006 " + standing.Code, ChampionshipDisplay.CompactDriverName(championship, standing));
+        Equal("#006", ChampionshipDisplay.CompactDriverName(championship, standing with { Code = "006" }));
         Equal("#006  Driver Two", ChampionshipDisplay.FlyoutDriverName(championship, standing with { Name = "Driver Two" }));
         Equal("Laurens Vanthoor", ChampionshipDisplay.FlyoutDriverName(championship, standing with { CarNumber = null }));
         Equal("Laurens Vanthoor", ChampionshipDisplay.FlyoutDriverName(championship, standing with { CarNumber = " " }));
@@ -1982,6 +1986,8 @@ static void SharedEntryNumbers()
         Equal("#006  Laurens Vanthoor", ChampionshipDisplay.FlyoutDriverName(championship, standing with { CarNumber = " #006 " }));
     }
     Equal("Laurens Vanthoor", ChampionshipDisplay.FlyoutDriverName(Championship.Formula1, standing));
+    Equal(standing.Code, ChampionshipDisplay.CompactDriverName(Championship.Formula1, standing));
+    Equal("Laurens Vanthoor", ChampionshipDisplay.CompactDriverName(Championship.Formula1, standing with { Code = "" }));
     Equal("Laurens Vanthoor", ChampionshipDisplay.FlyoutDriverName(Championship.Dtm, standing));
     Equal("Laurens Vanthoor", ChampionshipDisplay.FlyoutDriverName(Championship.IndyCar, standing));
     Equal("VAN", standing.Code);

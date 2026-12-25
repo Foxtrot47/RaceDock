@@ -176,6 +176,8 @@ public sealed record RaceDockRow
     public string PositionLabel { get; init; } = "";
     public string Code { get; init; } = "";
     public string Name { get; init; } = "";
+    /// <summary>The driver code, with the car number in series that know an entry by it.</summary>
+    public string ShortName { get; init; } = "";
     public string Team { get; init; } = "";
     /// <summary>Logo asset file name resolved from the manufacturer, when a logo exists.</summary>
     public string? ManufacturerLogo { get; init; }

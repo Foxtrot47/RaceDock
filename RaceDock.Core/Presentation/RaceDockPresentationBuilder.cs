@@ -92,7 +92,7 @@ public static class RaceDockPresentationBuilder
         if (IsLive(snapshot))
             return BuildLiveFlyout(snapshot!, settings, now, timeZone, viewMode);
 
-        var schedule = NextSessionDisplay.Schedule(upcoming, now, timeZone);
+        var schedule = BuildSchedule(upcoming, now, timeZone);
         if (schedule.Count == 0)
         {
             return new RaceDockFlyoutState
@@ -111,7 +111,7 @@ public static class RaceDockPresentationBuilder
             Mode = "schedule",
             ViewMode = viewMode ?? "live",
             Title = "Next on track",
-            Schedule = [.. schedule.Select((session, index) => BuildScheduleItem(session, now, timeZone, index == 0))],
+            Schedule = schedule,
             Columns = [],
             Rows = [],
             Width = 460,
@@ -119,6 +119,14 @@ public static class RaceDockPresentationBuilder
             UpdatedAt = now
         };
     }
+
+    /// <summary>The published sessions, soonest first, for a front end that shows them beside a live classification.</summary>
+    public static IReadOnlyList<RaceDockScheduleItem> BuildSchedule(
+        IReadOnlyList<UpcomingSession> upcoming,
+        DateTimeOffset now,
+        TimeZoneInfo timeZone) =>
+        [.. NextSessionDisplay.Schedule(upcoming, now, timeZone)
+            .Select((session, index) => BuildScheduleItem(session, now, timeZone, index == 0))];
 
     private static RaceDockFlyoutState BuildLiveFlyout(
         TimingSnapshot snapshot,
@@ -251,6 +259,7 @@ public static class RaceDockPresentationBuilder
             PositionLabel = standing.PositionLabel ?? standing.Position.ToString(CultureInfo.InvariantCulture),
             Code = standing.Code,
             Name = ChampionshipDisplay.FlyoutDriverName(snapshot.Championship, standing),
+            ShortName = ChampionshipDisplay.CompactDriverName(snapshot.Championship, standing),
             // A series that hides its team line sends none, so every front end honours the setting.
             Team = display.FlyoutShowTeamNames ? standing.Team : "",
             ManufacturerLogo = logo?.Asset,

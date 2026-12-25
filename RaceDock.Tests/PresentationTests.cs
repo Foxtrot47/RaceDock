@@ -413,6 +413,39 @@ internal static class PresentationTests
                     throw new Exception($"The Plasma package does not ship {asset}.");
     }
 
+    /// <summary>The Android app renders its own copies of the artwork, which nothing else would notice going stale.</summary>
+    public static void AndroidAppShipsEveryLogo()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "RaceDock.Android"))) root = root.Parent;
+        True(root is not null);
+        var logos = Path.Combine(root!.FullName, "RaceDock.Android", "Assets", "logos");
+        var manifest = File.ReadAllText(Path.Combine(root.FullName, "RaceDock", "Assets", "ManufacturerLogos", "manifest.json"));
+        foreach (var logo in JsonNode.Parse(manifest)!.AsArray())
+            foreach (var asset in new[] { (string?)logo!["asset"], (string?)logo["darkAsset"] }.OfType<string>())
+                if (!File.Exists(Path.Combine(logos, asset.EndsWith(".png", StringComparison.Ordinal) ? asset : asset + ".png")))
+                    throw new Exception($"The Android app does not ship {asset}; run scripts/android/make-assets.sh.");
+        var desktop = Path.Combine(root.FullName, "RaceDock.Plasma", "package", "contents", "ui", "logos", "championships");
+        foreach (var mark in Directory.GetFiles(desktop, "*.png").Select(Path.GetFileName))
+            if (!File.Exists(Path.Combine(logos, "championships", mark!)))
+                throw new Exception($"The Android app does not ship championships/{mark}; run scripts/android/make-assets.sh.");
+    }
+
+    public static void TurningAChampionshipOnOrOffSurvivesNormalizing()
+    {
+        foreach (var championship in UserSettings.AllChampionships)
+        {
+            var on = new UserSettings().Normalize().WithChampionship(championship, enabled: true).Normalize();
+            True(on.IsChampionshipEnabled(championship));
+            True(on.IsChampionshipVisible(championship));
+            var off = on.WithChampionship(championship, enabled: false).Normalize();
+            True(!off.IsChampionshipEnabled(championship));
+            // Only the one championship changes.
+            foreach (var other in UserSettings.AllChampionships.Where(other => other != championship))
+                Equal(on.IsChampionshipEnabled(other), off.IsChampionshipEnabled(other));
+        }
+    }
+
     public static void ScheduleWordingAndCountdowns()
     {
         var upcoming = new[]

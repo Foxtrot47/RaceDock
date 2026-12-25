@@ -106,6 +106,22 @@ keeps rotating.
 The Windows app is unaffected: `RaceDock.Core` stays toolkit-neutral and has no Linux-only
 dependencies, so both front ends consume the same feed, settings, and presentation code.
 
+## Android
+
+`RaceDock.Android` is a native Material You app for Android 8 and later, running the same `RaceDock.Core` as the
+desktop front ends. It has a live classification, the schedule, and per-series settings. It is in development:
+notifications, background alerts and the home-screen widget are not there yet, and timing runs only while the app is open.
+
+Building it needs the .NET 10 SDK with the `android` workload, JDK 21, and the Android SDK (platform 36):
+
+```bash
+dotnet workload install android
+dotnet build RaceDock.Android -c Release \
+  -p:JavaSdkDirectory=<jdk-21> -p:AndroidSdkDirectory=<android-sdk>
+```
+
+Add `-p:DevAbi=x64` to build only for the emulator, which is faster.
+
 ## Using it
 
 RaceDock sits in the notification area. Double-click its icon, or pick **Settings** from its menu.

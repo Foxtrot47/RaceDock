@@ -25,6 +25,10 @@ internal static class SessionTests
             True(session.Flyout.Rows.Count >= 5);
             Equal(5, session.Widget.Competitors.Count);
             Equal("NOR", session.Widget.Competitors[0].Code);
+            // The schedule stays readable while a classification owns the flyout.
+            True(Ok(Command(session, "refreshSchedule")));
+            Equal(0, session.Flyout.Schedule.Count);
+            Equal(1, session.Schedule.Count);
 
             True(Ok(Command(session, "pause")));
             True(session.Playback!.IsPaused);
